@@ -1,0 +1,16 @@
+{
+  "name": "@monopoly/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"No lint configured yet for @monopoly/e2e\"",
+    "test": "echo \"Run npx playwright test in e2e/ (or npm run test:e2e -w @monopoly/e2e)\"",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
