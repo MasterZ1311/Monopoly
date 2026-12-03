@@ -1,0 +1,29 @@
+{
+  "name": "@monopoly/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fastify/cors": "^11.2.0",
+    "@fastify/static": "^11.0.0",
+    "@monopoly/shared": "0.1.0",
+    "better-sqlite3": "^12.8.0",
+    "fastify": "^5.8.4",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^25.5.0",
+    "socket.io-client": "^4.8.3",
+    "tsx": "^4.21.0",
+    "vitest": "^4.1.2"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

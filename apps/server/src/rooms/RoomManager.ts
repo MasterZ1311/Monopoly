@@ -1,0 +1,1755 @@
+import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import {
+  DEFAULT_ROOM_SETTINGS,
+  ROOM_CODE_ALPHABET,
+  TOKEN_IDS,
+  applyGameAction,
+  computePlayerNetWorth,
+  createInitialGameState,
+  type AckResponse,
+  type ActionEnvelope,
+  type EngineEvent,
+  type GameAction,
+  type Player,
+  type PlayerId,
+  type PublicRoomSummary,
+  type PublicRoomView,
+  type RngProvider,
+  type RoomCode,
+  type RoomSettings,
+  type RoomState,
+  type RoomStatus,
+  type TokenId,
+} from '@monopoly/shared';
+import type { ServerConfig } from '../config.js';
+import type { SqliteRoomStore } from '../persistence/sqliteStore.js';
+import { sanitizeGameForClient, sanitizeRoomForClient } from '../socket/sanitize.js';
+
+const PLAYER_COLORS = [
+  '#ef4444', // Red
+  '#3b82f6', // Blue
+  '#10b981', // Emerald
+  '#f59e0b', // Amber
+  '#8b5cf6', // Violet
+  '#ec4899', // Pink
+  '#06b6d4', // Cyan
+  '#f97316', // Orange
+] as const;
+
+const MAX_ACTION_CACHE = 50;
+const TIME_BANK_REWARD_MS = 10_000;
+const GIFT_TIME_MS = 60_000;
+const LOBBY_EXPIRY_MS = 15 * 60 * 1000;
+const FINISHED_EXPIRY_MS = 30 * 60 * 1000;
+const IN_PROGRESS_EXPIRY_MS = 2 * 60 * 60 * 1000;
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string | undefined, storedHash: string | undefined): boolean {
+  if (!storedHash) return true;
+  if (!password) return false;
+  const [salt, hex] = storedHash.split(':');
+  if (!salt || !hex) return false;
+  const derived = scryptSync(password, salt, 32);
+  const expected = Buffer.from(hex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return timingSafeEqual(derived, expected);
+}
+
+export interface RoomBroadcastCallbacks {
+  onRoomSnapshot(code: RoomCode, room: PublicRoomView): void;
+  onPlayerPresence(code: RoomCode, playerId: PlayerId, connected: boolean): void;
+  onStateSync(code: RoomCode, room: RoomState): void;
+  onEngineEvents(code: RoomCode, room: RoomState, events: EngineEvent[]): void;
+  onGameOver(
+    code: RoomCode,
+    winnerId: PlayerId,
+    standings: Array<{ playerId: PlayerId; netWorth: number; bankrupt: boolean }>,
+  ): void;
+  onRoomCodeChanged?(oldCode: RoomCode, newCode: RoomCode, room: PublicRoomView): void;
+  onRoomClosed?(code: RoomCode, reason: string): void;
+}
+
+export type BotHandler = (room: RoomState, botPlayerId: PlayerId) => void;
+
+interface RoomRuntime {
+  room: RoomState;
+  queue: Promise<void>;
+  actionCache: Map<string, AckResponse<{ stateVersion: number }>>;
+  dirty: boolean;
+  turnTimer: NodeJS.Timeout | null;
+  auctionTimer: NodeJS.Timeout | null;
+  debtGraceTimer: NodeJS.Timeout | null;
+  botActionTimer: NodeJS.Timeout | null;
+  lobbyDisconnectTimers: Map<PlayerId, NodeJS.Timeout>;
+  botTakeoverTimers: Map<PlayerId, NodeJS.Timeout>;
+  botTakeoverActive: Set<PlayerId>;
+  spectators: Set<string>;
+  usingTimeBank: boolean;
+  timeBankStartedAt: number | null;
+  timedPlayerId: PlayerId | null;
+}
+
+export class RoomManager {
+  private readonly runtimes = new Map<RoomCode, RoomRuntime>();
+  private readonly persistInterval: NodeJS.Timeout;
+  private readonly cleanupInterval: NodeJS.Timeout;
+  private botHandler: BotHandler | null = null;
+  private closed = false;
+
+  constructor(
+    private readonly store: SqliteRoomStore,
+    private readonly rng: RngProvider,
+    private readonly config: ServerConfig,
+    private readonly callbacks: RoomBroadcastCallbacks,
+  ) {
+    // Recover persisted rooms on startup
+    const recovered = this.store.loadActiveRooms();
+    for (const room of recovered) {
+      const runtime = this.createRuntime(room);
+      this.runtimes.set(room.code, runtime);
+      if (room.status === 'IN_PROGRESS' && room.game) {
+        this.scheduleTimersForCurrentPhase(runtime);
+      }
+    }
+
+    // Periodic dirty-room snapshot flush every 5s
+    this.persistInterval = setInterval(() => {
+      for (const runtime of this.runtimes.values()) {
+        if (runtime.dirty) {
+          this.store.saveRoom(runtime.room);
+          runtime.dirty = false;
+        }
+      }
+    }, 5_000);
+    this.persistInterval.unref();
+
+    // Periodic expired-room eviction every 60s
+    this.cleanupInterval = setInterval(() => {
+      this.evictExpiredRooms();
+    }, 60_000);
+    this.cleanupInterval.unref();
+  }
+
+  setBotHandler(handler: BotHandler | null): void {
+    this.botHandler = handler;
+  }
+
+  getActiveRoomCount(): number {
+    return this.runtimes.size;
+  }
+
+  getRoom(code: RoomCode): RoomState | undefined {
+    return this.runtimes.get(this.normalizeCode(code))?.room;
+  }
+
+  private normalizeCode(code: string): RoomCode {
+    return code.trim().toUpperCase();
+  }
+
+  private generateRoomCode(): RoomCode {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += ROOM_CODE_ALPHABET[randomInt(0, ROOM_CODE_ALPHABET.length)]!;
+      }
+      if (!this.runtimes.has(code)) {
+        return code;
+      }
+    }
+    throw new Error('Failed to generate unique room code');
+  }
+
+  private createRuntime(room: RoomState): RoomRuntime {
+    return {
+      room,
+      queue: Promise.resolve(),
+      actionCache: new Map(),
+      dirty: false,
+      turnTimer: null,
+      auctionTimer: null,
+      debtGraceTimer: null,
+      botActionTimer: null,
+      lobbyDisconnectTimers: new Map(),
+      botTakeoverTimers: new Map(),
+      botTakeoverActive: new Set(),
+      spectators: new Set(),
+      usingTimeBank: false,
+      timeBankStartedAt: null,
+      timedPlayerId: null,
+    };
+  }
+
+  private publicView(runtime: RoomRuntime): PublicRoomView {
+    return sanitizeRoomForClient(runtime.room, runtime.spectators.size);
+  }
+
+  evictExpiredRooms(now = Date.now()): number {
+    let evicted = 0;
+    for (const [code, runtime] of this.runtimes.entries()) {
+      const age = now - runtime.room.updatedAt;
+      const status = runtime.room.status;
+      const isExpired =
+        (status === 'LOBBY' && age > LOBBY_EXPIRY_MS) ||
+        (status === 'FINISHED' && age > FINISHED_EXPIRY_MS) ||
+        (status === 'IN_PROGRESS' && age > IN_PROGRESS_EXPIRY_MS);
+      if (!isExpired) continue;
+
+      this.clearAllTimers(runtime);
+      this.runtimes.delete(code);
+      this.store.deleteRoom(code);
+      this.callbacks.onRoomClosed?.(code, 'Room expired due to inactivity');
+      evicted += 1;
+    }
+    return evicted;
+  }
+
+  listPublicRooms(): PublicRoomSummary[] {
+    const result: PublicRoomSummary[] = [];
+    for (const runtime of this.runtimes.values()) {
+      const { room } = runtime;
+      if (room.settings.isPrivate || room.status !== 'LOBBY') continue;
+      const host = room.players.find((p) => p.isHost);
+      result.push({
+        code: room.code,
+        hostName: host?.name ?? 'Host',
+        playerCount: room.players.length,
+        maxPlayers: room.settings.maxPlayers,
+        hasPassword: Boolean(room.passwordHash),
+        locked: room.locked,
+        settings: room.settings,
+        createdAt: room.createdAt,
+      });
+    }
+    return result.sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
+  }
+
+  private enqueue<T>(code: RoomCode, task: (runtime: RoomRuntime) => T | Promise<T>): Promise<T> {
+    if (this.closed) {
+      return Promise.reject(new Error('SERVER_CLOSED'));
+    }
+    const normalized = this.normalizeCode(code);
+    const runtime = this.runtimes.get(normalized);
+    if (!runtime) {
+      return Promise.reject(new Error(`ROOM_NOT_FOUND:${normalized}`));
+    }
+
+    const resultPromise = runtime.queue.then(() => {
+      if (this.closed) {
+        throw new Error('SERVER_CLOSED');
+      }
+      return task(runtime);
+    });
+    runtime.queue = resultPromise.then(
+      () => undefined,
+      () => undefined,
+    );
+    return resultPromise;
+  }
+
+  private persistNow(runtime: RoomRuntime): void {
+    if (this.closed) return;
+    this.store.saveRoom(runtime.room);
+    runtime.dirty = false;
+  }
+
+  private pickNextSeatIndex(players: readonly Player[]): number {
+    const used = new Set(players.map((p) => p.seatIndex));
+    for (let i = 0; i < 8; i++) {
+      if (!used.has(i)) return i;
+    }
+    return players.length;
+  }
+
+  private pickColorHex(seatIndex: number, players: readonly Player[]): string {
+    const used = new Set(players.map((p) => p.colorHex));
+    const preferred = PLAYER_COLORS[seatIndex % PLAYER_COLORS.length]!;
+    if (!used.has(preferred)) return preferred;
+    return PLAYER_COLORS.find((c) => !used.has(c)) ?? preferred;
+  }
+
+  createRoom(
+    hostName: string,
+    token: TokenId,
+    partialSettings?: Partial<RoomSettings>,
+    password?: string,
+    requestOrigin?: string,
+  ): {
+    code: RoomCode;
+    shareUrl: string;
+    playerId: PlayerId;
+    playerToken: string;
+    room: PublicRoomView;
+  } {
+    const now = Date.now();
+    const code = this.generateRoomCode();
+    const settings: RoomSettings = {
+      ...DEFAULT_ROOM_SETTINGS,
+      ...partialSettings,
+    };
+
+    const playerId = randomUUID();
+    const playerToken = randomBytes(24).toString('hex');
+
+    const host: Player = {
+      id: playerId,
+      seatIndex: 0,
+      name: hostName.trim(),
+      token,
+      colorHex: PLAYER_COLORS[0],
+      isBot: false,
+      isHost: true,
+      connected: false,
+      disconnectedAt: null,
+      ready: true,
+      cash: settings.startingCash,
+      position: 0,
+      inJail: false,
+      jailTurns: 0,
+      getOutOfJailChance: false,
+      getOutOfJailChest: false,
+      bankrupt: false,
+      timeBankRemainingMs: settings.timeBankSeconds * 1000,
+      consecutiveTimeouts: 0,
+    };
+
+    const room: RoomState = {
+      code,
+      status: 'LOBBY',
+      createdAt: now,
+      updatedAt: now,
+      stateVersion: 1,
+      locked: false,
+      ...(password ? { passwordHash: hashPassword(password) } : {}),
+      settings,
+      players: [host],
+      playerSecrets: { [playerId]: playerToken },
+      game: null,
+    };
+
+    const runtime = this.createRuntime(room);
+    this.runtimes.set(code, runtime);
+    this.persistNow(runtime);
+
+    const baseUrl = this.config.publicBaseUrl || requestOrigin || '';
+    const shareUrl = baseUrl ? `${baseUrl}/room/${code}` : `/room/${code}`;
+
+    return {
+      code,
+      shareUrl,
+      playerId,
+      playerToken,
+      room: this.publicView(runtime),
+    };
+  }
+
+  getRoomInfo(code: string): {
+    exists: true;
+    status: RoomStatus;
+    playerCount: number;
+    maxPlayers: number;
+    availableTokens: TokenId[];
+    settings: RoomSettings;
+    hasPassword: boolean;
+    locked: boolean;
+    spectatorCount: number;
+    hostName: string;
+    createdAt: number;
+  } | null {
+    const runtime = this.runtimes.get(this.normalizeCode(code));
+    if (!runtime) return null;
+
+    const { room } = runtime;
+    const taken = new Set(room.players.map((p) => p.token));
+    const availableTokens = TOKEN_IDS.filter((t) => !taken.has(t));
+    const host = room.players.find((p) => p.isHost);
+
+    return {
+      exists: true,
+      status: room.status,
+      playerCount: room.players.length,
+      maxPlayers: room.settings.maxPlayers,
+      availableTokens,
+      settings: room.settings,
+      hasPassword: Boolean(room.passwordHash),
+      locked: room.locked,
+      spectatorCount: runtime.spectators.size,
+      hostName: host?.name ?? 'Host',
+      createdAt: room.createdAt,
+    };
+  }
+
+  async joinRoom(
+    code: string,
+    name: string,
+    token: TokenId,
+    password?: string,
+  ): Promise<
+    AckResponse<{
+      playerId: PlayerId;
+      playerToken: string;
+      room: PublicRoomView;
+    }>
+  > {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'GAME_ALREADY_STARTED', message: 'Game already started' };
+      }
+      if (room.locked) {
+        return { ok: false, code: 'ROOM_LOCKED', message: 'Room is locked by the host' };
+      }
+      if (!verifyPassword(password, room.passwordHash)) {
+        return { ok: false, code: 'INVALID_PASSWORD', message: 'Incorrect room password' };
+      }
+      if (room.players.length >= room.settings.maxPlayers) {
+        return { ok: false, code: 'ROOM_FULL', message: 'Room is full' };
+      }
+      if (room.players.some((p) => p.token === token)) {
+        return { ok: false, code: 'TOKEN_TAKEN', message: 'Token already taken' };
+      }
+
+      const playerId = randomUUID();
+      const playerToken = randomBytes(24).toString('hex');
+      const seatIndex = this.pickNextSeatIndex(room.players);
+
+      const player: Player = {
+        id: playerId,
+        seatIndex,
+        name: name.trim(),
+        token,
+        colorHex: this.pickColorHex(seatIndex, room.players),
+        isBot: false,
+        isHost: false,
+        connected: true,
+        disconnectedAt: null,
+        ready: false,
+        cash: room.settings.startingCash,
+        position: 0,
+        inJail: false,
+        jailTurns: 0,
+        getOutOfJailChance: false,
+        getOutOfJailChest: false,
+        bankrupt: false,
+        timeBankRemainingMs: room.settings.timeBankSeconds * 1000,
+        consecutiveTimeouts: 0,
+      };
+
+      room.players.push(player);
+      room.playerSecrets[playerId] = playerToken;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+
+      const publicRoom = sanitizeRoomForClient(room);
+      this.callbacks.onRoomSnapshot(room.code, publicRoom);
+
+      return {
+        ok: true,
+        data: {
+          playerId,
+          playerToken,
+          room: publicRoom,
+        },
+      };
+    });
+  }
+
+  async rejoinRoom(
+    code: string,
+    playerId: PlayerId,
+    playerToken: string,
+  ): Promise<AckResponse<{ playerId: PlayerId; room: PublicRoomView }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.playerSecrets[playerId] !== playerToken) {
+        return { ok: false, code: 'INVALID_TOKEN', message: 'Invalid player token' };
+      }
+
+      const player = room.players.find((p) => p.id === playerId);
+      if (!player) {
+        return { ok: false, code: 'INVALID_TOKEN', message: 'Player no longer in room' };
+      }
+
+      const lobbyTimer = runtime.lobbyDisconnectTimers.get(playerId);
+      if (lobbyTimer) {
+        clearTimeout(lobbyTimer);
+        runtime.lobbyDisconnectTimers.delete(playerId);
+      }
+
+      const takeoverTimer = runtime.botTakeoverTimers.get(playerId);
+      if (takeoverTimer) {
+        clearTimeout(takeoverTimer);
+        runtime.botTakeoverTimers.delete(playerId);
+      }
+      runtime.botTakeoverActive.delete(playerId);
+
+      const wasConnected = player.connected;
+      player.connected = true;
+      player.disconnectedAt = null;
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+
+      const publicRoom = sanitizeRoomForClient(room);
+      if (!wasConnected) {
+        this.callbacks.onPlayerPresence(room.code, playerId, true);
+      }
+
+      return {
+        ok: true,
+        data: {
+          playerId,
+          room: publicRoom,
+        },
+      };
+    });
+  }
+
+  spectateRoom(code: string, socketId?: string): AckResponse<{ room: PublicRoomView }> {
+    const runtime = this.runtimes.get(this.normalizeCode(code));
+    if (!runtime) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+    if (!runtime.room.settings.spectatorsAllowed) {
+      return {
+        ok: false,
+        code: 'SPECTATORS_DISABLED',
+        message: 'Spectators are disabled in this room',
+      };
+    }
+    if (socketId) {
+      runtime.spectators.add(socketId);
+    }
+    return {
+      ok: true,
+      data: { room: this.publicView(runtime) },
+    };
+  }
+
+  removeSpectator(code: string, socketId: string): void {
+    const runtime = this.runtimes.get(this.normalizeCode(code));
+    if (!runtime) return;
+    runtime.spectators.delete(socketId);
+  }
+
+  async handleDisconnect(code: string, playerId: PlayerId): Promise<void> {
+    if (this.closed) return;
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) return;
+
+    await this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      const player = room.players.find((p) => p.id === playerId);
+      if (!player || player.isBot) return;
+
+      player.connected = false;
+      player.disconnectedAt = Date.now();
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+
+      this.callbacks.onPlayerPresence(room.code, playerId, false);
+
+      if (room.status === 'LOBBY') {
+        const existing = runtime.lobbyDisconnectTimers.get(playerId);
+        if (existing) clearTimeout(existing);
+
+        const timer = setTimeout(() => {
+          runtime.lobbyDisconnectTimers.delete(playerId);
+          void this.removeDisconnectedLobbyPlayer(room.code, playerId);
+        }, this.config.lobbyDisconnectGraceMs);
+        timer.unref();
+        runtime.lobbyDisconnectTimers.set(playerId, timer);
+      } else if (room.status === 'IN_PROGRESS') {
+        if (player.isHost) {
+          this.migrateHostIfNeeded(room);
+        }
+
+        if (room.settings.botTakeoverOnDisconnect && !player.bankrupt) {
+          const existing = runtime.botTakeoverTimers.get(playerId);
+          if (existing) clearTimeout(existing);
+
+          const timer = setTimeout(() => {
+            runtime.botTakeoverTimers.delete(playerId);
+            void this.activateBotTakeover(room.code, playerId);
+          }, this.config.botTakeoverDelayMs);
+          timer.unref();
+          runtime.botTakeoverTimers.set(playerId, timer);
+        }
+      }
+    });
+  }
+
+  private async removeDisconnectedLobbyPlayer(code: RoomCode, playerId: PlayerId): Promise<void> {
+    if (this.closed || !this.runtimes.has(code)) return;
+    await this.enqueue(code, (runtime) => {
+      if (this.closed) return;
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') return;
+
+      const player = room.players.find((p) => p.id === playerId);
+      if (!player || player.connected) return;
+
+      room.players = room.players.filter((p) => p.id !== playerId);
+      delete room.playerSecrets[playerId];
+
+      if (player.isHost) {
+        this.migrateHostIfNeeded(room);
+      }
+
+      if (room.players.filter((p) => !p.isBot).length === 0) {
+        this.clearAllTimers(runtime);
+        this.runtimes.delete(code);
+        this.store.deleteRoom(code);
+        return;
+      }
+
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+    });
+  }
+
+  private async activateBotTakeover(code: RoomCode, playerId: PlayerId): Promise<void> {
+    if (!this.runtimes.has(code)) return;
+    await this.enqueue(code, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'IN_PROGRESS') return;
+      const player = room.players.find((p) => p.id === playerId);
+      if (!player || player.connected || player.bankrupt) return;
+
+      runtime.botTakeoverActive.add(playerId);
+      this.scheduleBotIfNeeded(runtime);
+    });
+  }
+
+  private migrateHostIfNeeded(room: RoomState): void {
+    const hasConnectedHost = room.players.some((p) => p.isHost && p.connected);
+    if (hasConnectedHost) return;
+
+    const candidate =
+      room.players
+        .filter((p) => !p.isBot && p.connected)
+        .sort((a, b) => a.seatIndex - b.seatIndex)[0] ??
+      room.players
+        .filter((p) => !p.isBot)
+        .sort((a, b) => a.seatIndex - b.seatIndex)[0];
+
+    if (!candidate) return;
+    for (const p of room.players) {
+      p.isHost = p.id === candidate.id;
+    }
+    candidate.ready = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lobby Intents
+  // ---------------------------------------------------------------------------
+
+  async updateSettings(
+    code: string,
+    playerId: PlayerId,
+    partial: Partial<RoomSettings>,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot edit settings after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can update settings' };
+      }
+
+      const nextSettings: RoomSettings = { ...room.settings, ...partial };
+      if (nextSettings.maxPlayers < room.players.length) {
+        return {
+          ok: false,
+          code: 'RULE_VIOLATION',
+          message: `maxPlayers (${nextSettings.maxPlayers}) cannot be less than current players (${room.players.length})`,
+        };
+      }
+
+      room.settings = nextSettings;
+      for (const p of room.players) {
+        p.cash = nextSettings.startingCash;
+        p.timeBankRemainingMs = nextSettings.timeBankSeconds * 1000;
+      }
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async selectToken(
+    code: string,
+    playerId: PlayerId,
+    token: TokenId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot change token after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Player not in room' };
+      }
+      if (room.players.some((p) => p.id !== playerId && p.token === token)) {
+        return { ok: false, code: 'TOKEN_TAKEN', message: 'Token already taken' };
+      }
+
+      actor.token = token;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async toggleReady(
+    code: string,
+    playerId: PlayerId,
+    ready: boolean,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Game already started' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Player not in room' };
+      }
+      if (actor.isHost) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Host is always ready' };
+      }
+
+      actor.ready = ready;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async addBot(
+    code: string,
+    playerId: PlayerId,
+    difficulty: 'EASY' | 'BALANCED',
+    name?: string,
+  ): Promise<AckResponse<{ stateVersion: number; botId: PlayerId }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot add bots after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can add bots' };
+      }
+      if (room.players.length >= room.settings.maxPlayers) {
+        return { ok: false, code: 'ROOM_FULL', message: 'Room is full' };
+      }
+
+      const takenTokens = new Set(room.players.map((p) => p.token));
+      const freeToken = TOKEN_IDS.find((t) => !takenTokens.has(t));
+      if (!freeToken) {
+        return { ok: false, code: 'ROOM_FULL', message: 'No available tokens' };
+      }
+
+      const botId = randomUUID();
+      const seatIndex = this.pickNextSeatIndex(room.players);
+      const botNumber = room.players.filter((p) => p.isBot).length + 1;
+
+      const bot: Player = {
+        id: botId,
+        seatIndex,
+        name: name?.trim() || `Bot ${botNumber} (${difficulty === 'EASY' ? 'Easy' : 'Balanced'})`,
+        token: freeToken,
+        colorHex: this.pickColorHex(seatIndex, room.players),
+        isBot: true,
+        botDifficulty: difficulty,
+        isHost: false,
+        connected: true,
+        disconnectedAt: null,
+        ready: true,
+        cash: room.settings.startingCash,
+        position: 0,
+        inJail: false,
+        jailTurns: 0,
+        getOutOfJailChance: false,
+        getOutOfJailChest: false,
+        bankrupt: false,
+        timeBankRemainingMs: room.settings.timeBankSeconds * 1000,
+        consecutiveTimeouts: 0,
+      };
+
+      room.players.push(bot);
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion, botId } };
+    });
+  }
+
+  async removePlayer(
+    code: string,
+    playerId: PlayerId,
+    targetPlayerId: PlayerId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot remove players after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can remove players' };
+      }
+      if (targetPlayerId === playerId) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Host cannot remove themselves' };
+      }
+
+      const exists = room.players.some((p) => p.id === targetPlayerId);
+      if (!exists) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Target player not found' };
+      }
+
+      const timer = runtime.lobbyDisconnectTimers.get(targetPlayerId);
+      if (timer) {
+        clearTimeout(timer);
+        runtime.lobbyDisconnectTimers.delete(targetPlayerId);
+      }
+
+      room.players = room.players.filter((p) => p.id !== targetPlayerId);
+      delete room.playerSecrets[targetPlayerId];
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Friend-Play Room Controls (Lock, Seats, Host, Code Regen, Leave, Rematch, Pause, Kick)
+  // ---------------------------------------------------------------------------
+
+  async toggleLock(
+    code: string,
+    playerId: PlayerId,
+    locked: boolean,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can lock or unlock the room' };
+      }
+
+      room.locked = locked;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async randomizeSeats(
+    code: string,
+    playerId: PlayerId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot randomize seats after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can randomize seats' };
+      }
+
+      const shuffled = this.rng.shuffle([...room.players]);
+      shuffled.forEach((p, idx) => {
+        p.seatIndex = idx;
+      });
+      room.players = shuffled;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async transferHost(
+    code: string,
+    playerId: PlayerId,
+    targetPlayerId: PlayerId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can transfer host' };
+      }
+      const target = room.players.find((p) => p.id === targetPlayerId);
+      if (!target || target.isBot) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Target must be a human player' };
+      }
+
+      for (const p of room.players) {
+        p.isHost = p.id === target.id;
+      }
+      target.ready = true;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async regenerateCode(
+    code: string,
+    playerId: PlayerId,
+  ): Promise<AckResponse<{ newCode: RoomCode; stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Can only regenerate code in lobby' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can regenerate room code' };
+      }
+
+      const oldCode = room.code;
+      const newCode = this.generateRoomCode();
+      room.code = newCode;
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+
+      this.runtimes.delete(oldCode);
+      this.runtimes.set(newCode, runtime);
+      this.store.deleteRoom(oldCode);
+      this.persistNow(runtime);
+
+      const view = this.publicView(runtime);
+      this.callbacks.onRoomCodeChanged?.(oldCode, newCode, view);
+      this.callbacks.onRoomSnapshot(newCode, view);
+      return { ok: true, data: { newCode, stateVersion: room.stateVersion } };
+    });
+  }
+
+  async leaveRoom(code: string, playerId: PlayerId): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      const player = room.players.find((p) => p.id === playerId);
+      if (!player) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Player not in room' };
+      }
+
+      const lobbyTimer = runtime.lobbyDisconnectTimers.get(playerId);
+      if (lobbyTimer) {
+        clearTimeout(lobbyTimer);
+        runtime.lobbyDisconnectTimers.delete(playerId);
+      }
+
+      if (room.status === 'LOBBY') {
+        room.players = room.players.filter((p) => p.id !== playerId);
+        delete room.playerSecrets[playerId];
+        if (player.isHost) {
+          this.migrateHostIfNeeded(room);
+        }
+        if (room.players.filter((p) => !p.isBot).length === 0) {
+          this.clearAllTimers(runtime);
+          this.runtimes.delete(normalized);
+          this.store.deleteRoom(normalized);
+          return { ok: true, data: { stateVersion: room.stateVersion } };
+        }
+        room.stateVersion += 1;
+        room.updatedAt = Date.now();
+        this.persistNow(runtime);
+        this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+        return { ok: true, data: { stateVersion: room.stateVersion } };
+      }
+
+      // In progress or finished: mark disconnected immediately & migrate host
+      player.connected = false;
+      player.disconnectedAt = Date.now();
+      if (player.isHost) {
+        this.migrateHostIfNeeded(room);
+      }
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onPlayerPresence(room.code, playerId, false);
+      this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async rematchRoom(code: string, playerId: PlayerId): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'FINISHED') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Rematch is only available after game over' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can start a rematch' };
+      }
+
+      this.clearAllTimers(runtime);
+      runtime.actionCache.clear();
+      runtime.botTakeoverActive.clear();
+      runtime.usingTimeBank = false;
+      runtime.timeBankStartedAt = null;
+      runtime.timedPlayerId = null;
+
+      room.status = 'LOBBY';
+      room.game = null;
+      room.players = room.players.map((p) => ({
+        ...p,
+        ready: p.isHost || p.isBot,
+        cash: room.settings.startingCash,
+        position: 0,
+        inJail: false,
+        jailTurns: 0,
+        getOutOfJailChance: false,
+        getOutOfJailChest: false,
+        bankrupt: false,
+        timeBankRemainingMs: room.settings.timeBankSeconds * 1000,
+        consecutiveTimeouts: 0,
+      }));
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async pauseGame(code: string, playerId: PlayerId): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'IN_PROGRESS' || !room.game) {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Game is not in progress' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can pause the game' };
+      }
+      if (room.game.paused) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Game is already paused' };
+      }
+
+      const now = Date.now();
+      room.game.paused = true;
+      room.game.pausedAt = now;
+      room.game.pausedBy = playerId;
+      this.clearTurnAndAuctionTimers(runtime);
+
+      room.stateVersion += 1;
+      room.updatedAt = now;
+      this.persistNow(runtime);
+      this.callbacks.onStateSync(room.code, room);
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async resumeGame(code: string, playerId: PlayerId): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'IN_PROGRESS' || !room.game) {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Game is not in progress' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can resume the game' };
+      }
+      if (!room.game.paused) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Game is not paused' };
+      }
+
+      const now = Date.now();
+      const pausedDuration = room.game.pausedAt ? Math.max(0, now - room.game.pausedAt) : 0;
+      if (room.game.turnDeadlineAt !== null) {
+        room.game.turnDeadlineAt += pausedDuration;
+      }
+      if (room.game.auction) {
+        room.game.auction.endsAt += pausedDuration;
+      }
+      if (runtime.usingTimeBank && runtime.timeBankStartedAt !== null) {
+        runtime.timeBankStartedAt += pausedDuration;
+      }
+
+      room.game.paused = false;
+      room.game.pausedAt = null;
+      room.game.pausedBy = null;
+      room.stateVersion += 1;
+      room.updatedAt = now;
+      this.persistNow(runtime);
+      this.callbacks.onStateSync(room.code, room);
+      this.scheduleTimersForCurrentPhase(runtime);
+      this.scheduleBotIfNeeded(runtime);
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async kickInGamePlayer(
+    code: string,
+    playerId: PlayerId,
+    targetPlayerId: PlayerId,
+    mode: 'BANKRUPT' | 'CONVERT_TO_BOT',
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'IN_PROGRESS' || !room.game) {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Game is not in progress' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can kick or convert AFK players' };
+      }
+      if (playerId === targetPlayerId) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Cannot kick yourself' };
+      }
+      const target = room.players.find((p) => p.id === targetPlayerId);
+      if (!target || target.bankrupt) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Target player is not active' };
+      }
+      if (target.connected && target.consecutiveTimeouts < 2) {
+        return {
+          ok: false,
+          code: 'RULE_VIOLATION',
+          message: 'Player must be disconnected or AFK (2+ timeouts) to be kicked',
+        };
+      }
+
+      if (mode === 'CONVERT_TO_BOT') {
+        target.isBot = true;
+        target.botDifficulty = target.botDifficulty ?? 'BALANCED';
+        target.connected = true;
+        target.disconnectedAt = null;
+        runtime.botTakeoverActive.delete(targetPlayerId);
+        const timer = runtime.botTakeoverTimers.get(targetPlayerId);
+        if (timer) {
+          clearTimeout(timer);
+          runtime.botTakeoverTimers.delete(targetPlayerId);
+        }
+        room.stateVersion += 1;
+        room.updatedAt = Date.now();
+        this.persistNow(runtime);
+        this.callbacks.onRoomSnapshot(room.code, this.publicView(runtime));
+        this.scheduleBotIfNeeded(runtime);
+        return { ok: true, data: { stateVersion: room.stateVersion } };
+      }
+
+      // Force bankruptcy to BANK via engine
+      if (room.game.phase !== 'DEBT_RESOLUTION' || room.game.debt?.debtorId !== targetPlayerId) {
+        room.game.debt = {
+          debtorId: targetPlayerId,
+          creditorId: 'BANK',
+          amountOwed: Math.max(1, target.cash + 1),
+          reason: 'Removed from game for inactivity',
+          resumePhase: room.game.phase,
+        };
+        room.game.phase = 'DEBT_RESOLUTION';
+      }
+      return this.applyActionInternal(
+        runtime,
+        targetPlayerId,
+        { type: 'debt:declare_bankruptcy' },
+        true,
+      );
+    });
+  }
+
+  async startGame(
+    code: string,
+    playerId: PlayerId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'GAME_ALREADY_STARTED', message: 'Game already started' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor?.isHost) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can start the game' };
+      }
+      if (room.players.length < 2) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Need at least 2 players to start' };
+      }
+
+      for (const t of runtime.lobbyDisconnectTimers.values()) {
+        clearTimeout(t);
+      }
+      runtime.lobbyDisconnectTimers.clear();
+
+      const now = Date.now();
+      const { game, players } = createInitialGameState(room.players, room.settings, this.rng, now);
+      room.status = 'IN_PROGRESS';
+      room.game = game;
+      room.players = players;
+      room.stateVersion += 1;
+      room.updatedAt = now;
+      this.persistNow(runtime);
+
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+      this.scheduleTimersForCurrentPhase(runtime);
+      this.scheduleBotIfNeeded(runtime);
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gameplay Intents
+  // ---------------------------------------------------------------------------
+
+  async executeAction(
+    code: string,
+    playerId: PlayerId,
+    envelope: ActionEnvelope<unknown>,
+    action: GameAction,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const cached = runtime.actionCache.get(envelope.actionId);
+      if (cached) {
+        return cached;
+      }
+
+      const result = this.applyActionInternal(runtime, playerId, action, false);
+      if (result.ok) {
+        const actor = runtime.room.players.find((p) => p.id === playerId);
+        if (actor) {
+          actor.consecutiveTimeouts = 0;
+        }
+        this.cacheActionResult(runtime, envelope.actionId, result);
+      }
+      return result;
+    });
+  }
+
+  async giftTime(
+    code: string,
+    callerId: PlayerId,
+    targetPlayerId: PlayerId,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'IN_PROGRESS' || !room.game) {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Game is not in progress' };
+      }
+
+      const caller = room.players.find((p) => p.id === callerId);
+      if (!caller || caller.bankrupt || !caller.connected) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Caller cannot gift time' };
+      }
+      if (callerId === targetPlayerId) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Cannot gift time to yourself' };
+      }
+      if (room.game.giftedTimeThisTurnBy.includes(callerId)) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Already gifted time this turn' };
+      }
+
+      const expectedTargetId =
+        room.game.phase === 'DEBT_RESOLUTION' && room.game.debt
+          ? room.game.debt.debtorId
+          : room.game.currentPlayerId;
+      if (targetPlayerId !== expectedTargetId) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Target is not the active timed player' };
+      }
+      if (room.game.turnDeadlineAt === null) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Turn timer is disabled' };
+      }
+
+      room.game.turnDeadlineAt += GIFT_TIME_MS;
+      room.game.giftedTimeThisTurnBy.push(callerId);
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+
+      this.scheduleTimersForCurrentPhase(runtime);
+      this.callbacks.onStateSync(room.code, room);
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  private cacheActionResult(
+    runtime: RoomRuntime,
+    actionId: string,
+    result: AckResponse<{ stateVersion: number }>,
+  ): void {
+    runtime.actionCache.set(actionId, result);
+    if (runtime.actionCache.size > MAX_ACTION_CACHE) {
+      const oldestKey = runtime.actionCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        runtime.actionCache.delete(oldestKey);
+      }
+    }
+  }
+
+  private applyActionInternal(
+    runtime: RoomRuntime,
+    playerId: PlayerId,
+    action: GameAction,
+    isTimeout: boolean,
+  ): AckResponse<{ stateVersion: number }> {
+    const { room } = runtime;
+    if (room.status !== 'IN_PROGRESS' || !room.game) {
+      return { ok: false, code: 'INVALID_PHASE', message: 'Game is not in progress' };
+    }
+    if (room.game.paused) {
+      return { ok: false, code: 'INVALID_PHASE', message: 'Game is currently paused' };
+    }
+
+    const now = Date.now();
+    const prevPlayerId = room.game.currentPlayerId;
+    const prevPhase = room.game.phase;
+
+    const engineResult = applyGameAction(
+      { game: room.game, players: room.players },
+      playerId,
+      action,
+      this.rng,
+      room.settings,
+      now,
+    );
+
+    if (!engineResult.ok) {
+      return { ok: false, code: engineResult.code, message: engineResult.message };
+    }
+
+    room.game = engineResult.game;
+    room.players = engineResult.players;
+    room.stateVersion += 1;
+    room.updatedAt = now;
+
+    // Time bank accounting
+    if (
+      runtime.usingTimeBank &&
+      runtime.timeBankStartedAt !== null &&
+      runtime.timedPlayerId &&
+      (room.game.phase !== prevPhase || room.game.currentPlayerId !== prevPlayerId)
+    ) {
+      const timedPlayer = room.players.find((p) => p.id === runtime.timedPlayerId);
+      if (timedPlayer) {
+        const elapsed = Math.max(0, now - runtime.timeBankStartedAt);
+        timedPlayer.timeBankRemainingMs = Math.max(0, timedPlayer.timeBankRemainingMs - elapsed);
+      }
+      runtime.usingTimeBank = false;
+      runtime.timeBankStartedAt = null;
+      runtime.timedPlayerId = null;
+    }
+
+    const turnEnded = engineResult.events.some((e) => e.type === 'TURN_ENDED');
+    if (turnEnded && !isTimeout && !runtime.usingTimeBank) {
+      const prevPlayer = room.players.find((p) => p.id === prevPlayerId);
+      if (prevPlayer && !prevPlayer.bankrupt) {
+        const maxBankMs = room.settings.timeBankSeconds * 1000;
+        prevPlayer.timeBankRemainingMs = Math.min(
+          maxBankMs,
+          prevPlayer.timeBankRemainingMs + TIME_BANK_REWARD_MS,
+        );
+      }
+    }
+
+    const shouldPersistImmediately = engineResult.events.some(
+      (e) =>
+        e.type === 'TURN_ENDED' ||
+        e.type === 'TRADE_RESPONDED' ||
+        e.type === 'PLAYER_BANKRUPT' ||
+        e.type === 'AUCTION_ENDED' ||
+        e.type === 'PROPERTY_BOUGHT' ||
+        e.type === 'GAME_OVER',
+    );
+
+    if (room.game.phase === 'GAME_OVER' && room.game.winnerId) {
+      room.status = 'FINISHED';
+      this.clearAllTimers(runtime);
+      this.persistNow(runtime);
+
+      this.callbacks.onEngineEvents(room.code, room, engineResult.events);
+      this.callbacks.onStateSync(room.code, room);
+
+      const standings = room.players.map((p) => ({
+        playerId: p.id,
+        netWorth: computePlayerNetWorth(room.game!, p),
+        bankrupt: p.bankrupt,
+      }));
+      this.callbacks.onGameOver(room.code, room.game.winnerId, standings);
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    }
+
+    if (shouldPersistImmediately) {
+      this.persistNow(runtime);
+    } else {
+      runtime.dirty = true;
+    }
+
+    this.callbacks.onEngineEvents(room.code, room, engineResult.events);
+    this.callbacks.onStateSync(room.code, room);
+
+    this.scheduleTimersForCurrentPhase(runtime);
+    this.scheduleBotIfNeeded(runtime);
+
+    return { ok: true, data: { stateVersion: room.stateVersion } };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Timers: Turn Timer, Time Bank, Debt Grace, Auction Countdown
+  // ---------------------------------------------------------------------------
+
+  private clearTurnAndAuctionTimers(runtime: RoomRuntime): void {
+    if (runtime.turnTimer) {
+      clearTimeout(runtime.turnTimer);
+      runtime.turnTimer = null;
+    }
+    if (runtime.auctionTimer) {
+      clearTimeout(runtime.auctionTimer);
+      runtime.auctionTimer = null;
+    }
+    if (runtime.debtGraceTimer) {
+      clearTimeout(runtime.debtGraceTimer);
+      runtime.debtGraceTimer = null;
+    }
+    if (runtime.botActionTimer) {
+      clearTimeout(runtime.botActionTimer);
+      runtime.botActionTimer = null;
+    }
+  }
+
+  private clearAllTimers(runtime: RoomRuntime): void {
+    this.clearTurnAndAuctionTimers(runtime);
+    for (const t of runtime.lobbyDisconnectTimers.values()) clearTimeout(t);
+    runtime.lobbyDisconnectTimers.clear();
+    for (const t of runtime.botTakeoverTimers.values()) clearTimeout(t);
+    runtime.botTakeoverTimers.clear();
+  }
+
+  private scheduleTimersForCurrentPhase(runtime: RoomRuntime): void {
+    this.clearTurnAndAuctionTimers(runtime);
+
+    const { room } = runtime;
+    const game = room.game;
+    if (!game || room.status !== 'IN_PROGRESS' || game.phase === 'GAME_OVER' || game.paused) return;
+
+    const now = Date.now();
+
+    if (game.phase === 'AUCTION' && game.auction) {
+      const delayMs = Math.max(0, game.auction.endsAt - now);
+      runtime.auctionTimer = setTimeout(() => {
+        runtime.auctionTimer = null;
+        void this.handleAuctionTimeout(room.code);
+      }, delayMs);
+      runtime.auctionTimer.unref();
+      return;
+    }
+
+    if (room.settings.turnTimerSeconds <= 0) {
+      game.turnDeadlineAt = null;
+      return;
+    }
+
+    const timedPlayerId =
+      game.phase === 'DEBT_RESOLUTION' && game.debt ? game.debt.debtorId : game.currentPlayerId;
+
+    if (game.turnDeadlineAt === null) {
+      game.turnDeadlineAt = now + room.settings.turnTimerSeconds * 1000;
+    }
+
+    const delayMs = Math.max(0, game.turnDeadlineAt - now);
+    runtime.timedPlayerId = timedPlayerId;
+
+    runtime.turnTimer = setTimeout(() => {
+      runtime.turnTimer = null;
+      void this.handleTurnDeadlineExpired(room.code, timedPlayerId);
+    }, delayMs);
+    runtime.turnTimer.unref();
+  }
+
+  private async handleAuctionTimeout(code: RoomCode): Promise<void> {
+    if (!this.runtimes.has(code)) return;
+    await this.enqueue(code, (runtime) => {
+      const game = runtime.room.game;
+      if (!game || game.phase !== 'AUCTION' || game.paused) return;
+      this.applyActionInternal(runtime, game.currentPlayerId, { type: 'auction:timeout' }, true);
+    });
+  }
+
+  private async handleTurnDeadlineExpired(code: RoomCode, timedPlayerId: PlayerId): Promise<void> {
+    if (!this.runtimes.has(code)) return;
+    await this.enqueue(code, (runtime) => {
+      const { room } = runtime;
+      const game = room.game;
+      if (!game || room.status !== 'IN_PROGRESS' || game.phase === 'GAME_OVER' || game.paused) return;
+
+      const player = room.players.find((p) => p.id === timedPlayerId);
+      if (!player || player.bankrupt) return;
+
+      const now = Date.now();
+
+      // If not yet using time bank and player has time bank remaining, switch into time bank
+      if (!runtime.usingTimeBank && player.timeBankRemainingMs > 0) {
+        runtime.usingTimeBank = true;
+        runtime.timeBankStartedAt = now;
+        runtime.timedPlayerId = timedPlayerId;
+        game.turnDeadlineAt = now + player.timeBankRemainingMs;
+        room.stateVersion += 1;
+        room.updatedAt = now;
+        this.callbacks.onStateSync(room.code, room);
+
+        runtime.turnTimer = setTimeout(() => {
+          runtime.turnTimer = null;
+          void this.handleTurnDeadlineExpired(room.code, timedPlayerId);
+        }, player.timeBankRemainingMs);
+        runtime.turnTimer.unref();
+        return;
+      }
+
+      // Base timer + Time bank exhausted
+      if (runtime.usingTimeBank) {
+        player.timeBankRemainingMs = 0;
+        runtime.usingTimeBank = false;
+        runtime.timeBankStartedAt = null;
+      }
+
+      player.consecutiveTimeouts += 1;
+
+      if (game.phase === 'DEBT_RESOLUTION') {
+        game.turnDeadlineAt = now + this.config.debtGraceMs;
+        room.stateVersion += 1;
+        this.callbacks.onStateSync(room.code, room);
+
+        runtime.debtGraceTimer = setTimeout(() => {
+          runtime.debtGraceTimer = null;
+          void this.handleDebtGraceExpired(room.code, timedPlayerId);
+        }, this.config.debtGraceMs);
+        runtime.debtGraceTimer.unref();
+        return;
+      }
+
+      const fallback = this.getTimeoutFallbackAction(game.phase);
+      if (fallback) {
+        this.applyActionInternal(runtime, timedPlayerId, fallback, true);
+      }
+    });
+  }
+
+  private async handleDebtGraceExpired(code: RoomCode, debtorId: PlayerId): Promise<void> {
+    if (!this.runtimes.has(code)) return;
+    await this.enqueue(code, (runtime) => {
+      const game = runtime.room.game;
+      if (!game || game.phase !== 'DEBT_RESOLUTION' || game.debt?.debtorId !== debtorId) return;
+      this.applyActionInternal(runtime, debtorId, { type: 'debt:declare_bankruptcy' }, true);
+    });
+  }
+
+  private getTimeoutFallbackAction(phase: string): GameAction | null {
+    switch (phase) {
+      case 'PRE_ROLL':
+      case 'AWAITING_UTILITY_ROLL':
+        return { type: 'game:roll_dice' };
+      case 'AWAITING_INCOME_TAX_CHOICE':
+        return { type: 'game:choose_income_tax', choice: 'FLAT_200' };
+      case 'AWAITING_BUY_DECISION':
+        return { type: 'game:decline_property' };
+      case 'TURN_END_READY':
+        return { type: 'turn:end' };
+      default:
+        return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bot Hook Scheduling
+  // ---------------------------------------------------------------------------
+
+  private isBotControlled(runtime: RoomRuntime, playerId: PlayerId): boolean {
+    const p = runtime.room.players.find((pl) => pl.id === playerId);
+    if (!p || p.bankrupt) return false;
+    return p.isBot || runtime.botTakeoverActive.has(playerId);
+  }
+
+  private scheduleBotIfNeeded(runtime: RoomRuntime): void {
+    if (!this.botHandler) return;
+    const { room } = runtime;
+    const game = room.game;
+    if (!game || room.status !== 'IN_PROGRESS' || game.phase === 'GAME_OVER' || game.paused) return;
+
+    let botToAct: PlayerId | null = null;
+    if (game.phase !== 'AUCTION') {
+      const pendingTrade = game.activeTrades.find(
+        (t) => t.status === 'PENDING' && this.isBotControlled(runtime, t.toPlayerId),
+      );
+      if (pendingTrade) {
+        botToAct = pendingTrade.toPlayerId;
+      }
+    }
+
+    if (!botToAct) {
+      if (game.phase === 'AUCTION' && game.auction) {
+        botToAct =
+          game.auction.activeBidderIds.find(
+            (id) => id !== game.auction?.highestBidderId && this.isBotControlled(runtime, id),
+          ) ?? null;
+      } else if (game.phase === 'DEBT_RESOLUTION' && game.debt) {
+        if (this.isBotControlled(runtime, game.debt.debtorId)) {
+          botToAct = game.debt.debtorId;
+        }
+      } else if (this.isBotControlled(runtime, game.currentPlayerId)) {
+        botToAct = game.currentPlayerId;
+      }
+    }
+
+    if (!botToAct) return;
+
+    const targetBotId = botToAct;
+    const handler = this.botHandler;
+    const delayMs = this.config.botActionDelayMs ?? randomInt(600, 1101);
+    runtime.botActionTimer = setTimeout(() => {
+      runtime.botActionTimer = null;
+      handler(room, targetBotId);
+    }, delayMs);
+    runtime.botActionTimer.unref();
+  }
+
+  // Expose helper for public views in tests/callers
+  toPublicRoomView(room: RoomState): PublicRoomView {
+    return sanitizeRoomForClient(room);
+  }
+
+  toPublicGameView(room: RoomState) {
+    return room.game ? sanitizeGameForClient(room.game) : null;
+  }
+
+  shutdown(): void {
+    this.closed = true;
+    clearInterval(this.persistInterval);
+    clearInterval(this.cleanupInterval);
+    for (const runtime of this.runtimes.values()) {
+      this.clearAllTimers(runtime);
+      if (runtime.dirty) {
+        this.store.saveRoom(runtime.room);
+        runtime.dirty = false;
+      }
+    }
+    this.store.close();
+  }
+}
