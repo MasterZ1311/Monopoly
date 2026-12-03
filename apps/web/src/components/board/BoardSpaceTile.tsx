@@ -1,0 +1,268 @@
+import type { BoardSpace, Player, PropertyState } from '@monopoly/shared';
+import { COLOR_GROUP_STYLE, TOKEN_META } from '../../utils/tokens';
+
+export type BoardSide = 'BOTTOM' | 'LEFT' | 'TOP' | 'RIGHT' | 'CORNER';
+
+export function getSpaceGridPosition(index: number): { col: number; row: number; side: BoardSide } {
+  if (index === 0) return { col: 11, row: 11, side: 'CORNER' };
+  if (index === 10) return { col: 1, row: 11, side: 'CORNER' };
+  if (index === 20) return { col: 1, row: 1, side: 'CORNER' };
+  if (index === 30) return { col: 11, row: 1, side: 'CORNER' };
+
+  if (index >= 1 && index <= 9) return { col: 11 - index, row: 11, side: 'BOTTOM' };
+  if (index >= 11 && index <= 19) return { col: 1, row: 11 - (index - 10), side: 'LEFT' };
+  if (index >= 21 && index <= 29) return { col: 1 + (index - 20), row: 1, side: 'TOP' };
+  return { col: 11, row: 1 + (index - 30), side: 'RIGHT' };
+}
+
+interface BoardSpaceTileProps {
+  space: BoardSpace;
+  propState?: PropertyState;
+  owner?: Player;
+  playersHere: Player[];
+  freeParkingPot?: number;
+  isSelected?: boolean;
+  onSelect: (spaceIndex: number) => void;
+}
+
+function TokenBadge({ player }: { player: Player }) {
+  const meta = TOKEN_META[player.token];
+  return (
+    <div
+      data-testid={`player-token-${player.id}`}
+      title={`${player.name} (${meta.label})`}
+      className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full border-2 border-white text-[11px] sm:text-xs shadow-md transition-transform"
+      style={{ backgroundColor: player.colorHex }}
+    >
+      <span className="leading-none">{meta.emoji}</span>
+    </div>
+  );
+}
+
+export function BoardSpaceTile({
+  space,
+  propState,
+  owner,
+  playersHere,
+  freeParkingPot = 0,
+  isSelected = false,
+  onSelect,
+}: BoardSpaceTileProps) {
+  const { col, row, side } = getSpaceGridPosition(space.index);
+  const isCorner = side === 'CORNER';
+  const isMortgaged = propState?.mortgaged ?? false;
+  const houses = propState?.houses ?? 0;
+
+  const colorStyle =
+    space.type === 'PROPERTY' ? COLOR_GROUP_STYLE[space.colorGroup] : null;
+
+  const priceLabel =
+    space.type === 'PROPERTY' || space.type === 'RAILROAD' || space.type === 'UTILITY'
+      ? `$${space.price}`
+      : space.type === 'TAX'
+        ? `$${space.amount}`
+        : null;
+
+  const renderBuildings = () => {
+    if (houses === 0) return null;
+    if (houses === 5) {
+      return (
+        <span
+          title="Hotel"
+          className="inline-block h-2.5 w-3.5 rounded-xs bg-rose-600 border border-white/80 shadow-xs"
+        />
+      );
+    }
+    return (
+      <span className="flex items-center gap-0.5">
+        {Array.from({ length: houses }).map((_, i) => (
+          <span
+            key={i}
+            title={`${houses} House(s)`}
+            className="inline-block h-2 w-2 rounded-xs bg-emerald-600 border border-white/80 shadow-xs"
+          />
+        ))}
+      </span>
+    );
+  };
+
+  // Special Jail Corner (space 10): separate In Jail inner box vs Just Visiting outer rim
+  if (space.index === 10) {
+    const inJailPlayers = playersHere.filter((p) => p.inJail);
+    const visitingPlayers = playersHere.filter((p) => !p.inJail);
+
+    return (
+      <button
+        type="button"
+        data-testid="board-space-10"
+        onClick={() => onSelect(10)}
+        style={{ gridColumn: col, gridRow: row }}
+        className={`relative flex flex-col justify-between border border-slate-700/40 bg-[#DCEAD7] text-slate-900 p-1 overflow-hidden text-left transition hover:brightness-95 ${
+          isSelected ? 'ring-2 ring-inset ring-amber-500' : ''
+        }`}
+      >
+        <div className="flex w-full justify-end">
+          <div className="flex flex-col items-center justify-center rounded-bl-lg border-b-2 border-l-2 border-orange-600/80 bg-orange-400/90 px-1.5 py-1 min-w-[58%] min-h-[58%]">
+            <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-tight text-slate-950">
+              In Jail
+            </span>
+            <div className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5">
+              {inJailPlayers.map((p) => (
+                <TokenBadge key={p.id} player={p} />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-end justify-between w-full gap-1">
+          <span className="text-[8px] font-bold uppercase text-slate-700 leading-none">
+            Visiting
+          </span>
+          <div className="flex flex-wrap gap-0.5 justify-end">
+            {visitingPlayers.map((p) => (
+              <TokenBadge key={p.id} player={p} />
+            ))}
+          </div>
+        </div>
+      </button>
+    );
+  }
+
+  // Other corners: 0 (GO), 20 (Free Parking), 30 (Go To Jail)
+  if (isCorner) {
+    const cornerIcon =
+      space.index === 0 ? '🏁' : space.index === 20 ? '🅿️' : '🚔';
+    const cornerLabel =
+      space.index === 0
+        ? 'GO'
+        : space.index === 20
+          ? 'FREE PARKING'
+          : 'GO TO JAIL';
+
+    return (
+      <button
+        type="button"
+        data-testid={`board-space-${space.index}`}
+        onClick={() => onSelect(space.index)}
+        style={{ gridColumn: col, gridRow: row }}
+        className={`relative flex flex-col items-center justify-between border border-slate-700/40 bg-[#D3E4CD] text-slate-900 p-1 overflow-hidden transition hover:brightness-95 ${
+          isSelected ? 'ring-2 ring-inset ring-amber-500' : ''
+        }`}
+      >
+        <span className="text-[8px] sm:text-[10px] font-extrabold tracking-tight text-slate-800 text-center leading-tight">
+          {cornerLabel}
+        </span>
+        <span className="text-base sm:text-xl leading-none">{cornerIcon}</span>
+        {space.index === 20 && freeParkingPot > 0 && (
+          <span className="rounded bg-emerald-700 px-1 text-[8px] font-bold text-white">
+            ${freeParkingPot}
+          </span>
+        )}
+        {space.index === 0 && (
+          <span className="text-[7px] sm:text-[8px] font-semibold text-emerald-800">+$200</span>
+        )}
+        {playersHere.length > 0 && (
+          <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-0.5 p-1 bg-black/5">
+            {playersHere.map((p) => (
+              <TokenBadge key={p.id} player={p} />
+            ))}
+          </div>
+        )}
+      </button>
+    );
+  }
+
+  // Edge tiles
+  const barPositionClass =
+    side === 'BOTTOM'
+      ? 'top-0 left-0 right-0 h-2.5 sm:h-3'
+      : side === 'TOP'
+        ? 'bottom-0 left-0 right-0 h-2.5 sm:h-3'
+        : side === 'LEFT'
+          ? 'top-0 bottom-0 right-0 w-2.5 sm:w-3'
+          : 'top-0 bottom-0 left-0 w-2.5 sm:w-3';
+
+  const contentPaddingClass =
+    side === 'BOTTOM'
+      ? 'pt-3 pb-1 px-0.5'
+      : side === 'TOP'
+        ? 'pb-3 pt-1 px-0.5'
+        : side === 'LEFT'
+          ? 'pr-3 pl-0.5 py-0.5'
+          : 'pl-3 pr-0.5 py-0.5';
+
+  const typeEmoji =
+    space.type === 'RAILROAD'
+      ? '🚂'
+      : space.type === 'UTILITY'
+        ? space.index === 12
+          ? '💡'
+          : '🚰'
+        : space.type === 'CHANCE'
+          ? '❓'
+          : space.type === 'COMMUNITY_CHEST'
+            ? '🎁'
+            : space.type === 'TAX'
+              ? '💸'
+              : null;
+
+  return (
+    <button
+      type="button"
+      data-testid={`board-space-${space.index}`}
+      onClick={() => onSelect(space.index)}
+      style={{ gridColumn: col, gridRow: row }}
+      className={`relative flex flex-col items-center justify-between border border-slate-700/40 text-slate-900 overflow-hidden transition hover:brightness-95 ${
+        isMortgaged ? 'bg-slate-300/90 opacity-85' : 'bg-[#F4F1EA]'
+      } ${contentPaddingClass} ${isSelected ? 'ring-2 ring-inset ring-amber-500' : ''}`}
+    >
+      {/* Color Group Band */}
+      {colorStyle && (
+        <div
+          className={`absolute ${barPositionClass} flex items-center justify-center border-b border-slate-800/30`}
+          style={{ backgroundColor: colorStyle.hex }}
+        >
+          {renderBuildings()}
+        </div>
+      )}
+
+      {/* Owner Indicator Dot / Bar */}
+      {owner && (
+        <div
+          title={`Owned by ${owner.name}`}
+          className="absolute bottom-0.5 right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white text-[8px] font-bold text-white shadow-xs z-10"
+          style={{ backgroundColor: owner.colorHex }}
+        >
+          {owner.name.slice(0, 1).toUpperCase()}
+        </div>
+      )}
+
+      {/* Mortgage Badge */}
+      {isMortgaged && (
+        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-rose-700/90 px-1 py-0.5 text-[9px] font-black text-white shadow z-10">
+          M
+        </span>
+      )}
+
+      <span className="text-[7px] sm:text-[8.5px] font-semibold leading-[1.05] text-center line-clamp-2 text-slate-900">
+        {space.name}
+      </span>
+
+      {typeEmoji && <span className="text-xs sm:text-sm leading-none">{typeEmoji}</span>}
+
+      {priceLabel && (
+        <span className="text-[7.5px] sm:text-[8.5px] font-bold text-slate-700 leading-none">
+          {priceLabel}
+        </span>
+      )}
+
+      {/* Tokens on this space */}
+      {playersHere.length > 0 && (
+        <div className="absolute inset-0 z-20 flex flex-wrap items-center justify-center gap-0.5 p-0.5 pointer-events-none">
+          {playersHere.map((p) => (
+            <TokenBadge key={p.id} player={p} />
+          ))}
+        </div>
+      )}
+    </button>
+  );
+}

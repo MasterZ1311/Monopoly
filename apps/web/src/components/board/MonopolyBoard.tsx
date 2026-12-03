@@ -1,0 +1,348 @@
+import { Component, type ReactNode, useEffect, useRef, useState } from 'react';
+import { BOARD_SPACES, type PublicRoomView, type SpaceIndex } from '@monopoly/shared';
+import { Box, Eye, Focus, Grid2x2, RotateCcw } from 'lucide-react';
+import { BoardSpaceTile } from './BoardSpaceTile';
+import { CenterHub } from './CenterHub';
+import { Board3DScene, type CameraPreset } from './three/Board3DScene';
+import type { DiceRollEvent } from '../../store/roomStore';
+import { sfx } from '../../utils/sfx';
+
+interface MonopolyBoardProps {
+  room: PublicRoomView;
+  youPlayerId: string | null;
+  lastDiceEvent: DiceRollEvent | null;
+  selectedSpaceIndex: SpaceIndex | null;
+  onSelectSpace: (spaceIndex: SpaceIndex) => void;
+  onIntent: (event: string, payload?: Record<string, unknown>) => Promise<boolean>;
+}
+
+class WebGLErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { fallback: ReactNode; children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
+
+export function MonopolyBoard({
+  room,
+  youPlayerId,
+  lastDiceEvent,
+  selectedSpaceIndex,
+  onSelectSpace,
+  onIntent,
+}: MonopolyBoardProps) {
+  const game = room.game;
+  const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
+  const [pulseSpaceIndex, setPulseSpaceIndex] = useState<SpaceIndex | null>(null);
+  const [viewMode, setViewMode] = useState<'3D' | '2D'>('3D');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('ISOMETRIC');
+  const [followActive, setFollowActive] = useState(false);
+  const [cameraVersion, setCameraVersion] = useState(0);
+
+  const animTimerRef = useRef<number | null>(null);
+  const diceDelayTimerRef = useRef<number | null>(null);
+  const pulseTimerRef = useRef<number | null>(null);
+  const isAnimatingMoveRef = useRef(false);
+  const lastProcessedDiceId = useRef<string | null>(null);
+
+  // Sync baseline positions when game state updates
+  useEffect(() => {
+    if (!game) return;
+    setDisplayPositions((prev) => {
+      const next: Record<string, number> = {};
+      for (const p of room.players) {
+        next[p.id] = prev[p.id] ?? p.position;
+      }
+      return next;
+    });
+  }, [room.players, game]);
+
+  // Sequenced animation: wait for 3D dice to land (~760ms), then hop coin space-by-space (155ms/hop)
+  useEffect(() => {
+    if (!lastDiceEvent || lastDiceEvent.id === lastProcessedDiceId.current) return;
+    lastProcessedDiceId.current = lastDiceEvent.id;
+
+    if (animTimerRef.current) {
+      window.clearInterval(animTimerRef.current);
+      animTimerRef.current = null;
+    }
+    if (diceDelayTimerRef.current) {
+      window.clearTimeout(diceDelayTimerRef.current);
+      diceDelayTimerRef.current = null;
+    }
+    if (pulseTimerRef.current) {
+      window.clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = null;
+    }
+
+    const { playerId, fromPos, toPos } = lastDiceEvent;
+    const player = room.players.find((p) => p.id === playerId);
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (player?.inJail && toPos === 10) {
+      isAnimatingMoveRef.current = false;
+      sfx.playJail();
+      setDisplayPositions((prev) => ({ ...prev, [playerId]: 10 }));
+      setPulseSpaceIndex(10);
+      pulseTimerRef.current = window.setTimeout(() => setPulseSpaceIndex(null), 500);
+      return;
+    }
+
+    const steps = (toPos - fromPos + 40) % 40;
+    if (steps === 0) {
+      isAnimatingMoveRef.current = false;
+      setDisplayPositions((prev) => ({ ...prev, [playerId]: toPos }));
+      return;
+    }
+
+    isAnimatingMoveRef.current = true;
+    // Hold coin at starting space while 3D dice tumble & land
+    setDisplayPositions((prev) => ({ ...prev, [playerId]: fromPos }));
+
+    const diceWaitMs = viewMode === '3D' && !prefersReduced ? 760 : 0;
+    const hopMs = prefersReduced ? 40 : 155;
+
+    diceDelayTimerRef.current = window.setTimeout(() => {
+      let currentStep = 0;
+      animTimerRef.current = window.setInterval(() => {
+        currentStep += 1;
+        const nextPos = (fromPos + currentStep) % 40;
+        sfx.playHop();
+        setDisplayPositions((prev) => ({ ...prev, [playerId]: nextPos }));
+        setPulseSpaceIndex(nextPos);
+
+        if (currentStep >= steps) {
+          if (animTimerRef.current) {
+            window.clearInterval(animTimerRef.current);
+            animTimerRef.current = null;
+          }
+          isAnimatingMoveRef.current = false;
+          pulseTimerRef.current = window.setTimeout(() => setPulseSpaceIndex(null), 450);
+        }
+      }, hopMs);
+    }, diceWaitMs);
+
+    return () => {
+      if (diceDelayTimerRef.current) {
+        window.clearTimeout(diceDelayTimerRef.current);
+        diceDelayTimerRef.current = null;
+      }
+      if (animTimerRef.current) {
+        window.clearInterval(animTimerRef.current);
+        animTimerRef.current = null;
+      }
+      isAnimatingMoveRef.current = false;
+    };
+  }, [lastDiceEvent, room.players, viewMode]);
+
+  // Keep positions synced for non-dice moves (cards, jail, etc.) when no hop animation is running
+  useEffect(() => {
+    if (isAnimatingMoveRef.current || animTimerRef.current || diceDelayTimerRef.current) return;
+    const next: Record<string, number> = {};
+    for (const p of room.players) {
+      next[p.id] = p.position;
+    }
+    setDisplayPositions(next);
+  }, [room.players]);
+
+  const classic2DBoard = (
+    <div className="relative aspect-square w-full max-w-[min(100%,calc(100dvh-84px))] mx-auto rounded-2xl border-4 border-slate-800 bg-slate-800 shadow-2xl overflow-hidden select-none">
+      <div
+        className="grid h-full w-full"
+        style={{
+          gridTemplateColumns: '1.5fr repeat(9, 1fr) 1.5fr',
+          gridTemplateRows: '1.5fr repeat(9, 1fr) 1.5fr',
+        }}
+      >
+        {BOARD_SPACES.map((space) => {
+          const propState = game?.properties[space.index];
+          const owner = propState?.ownerId
+            ? room.players.find((p) => p.id === propState.ownerId)
+            : undefined;
+          const playersHere = room.players.filter(
+            (p) => !p.bankrupt && (displayPositions[p.id] ?? p.position) === space.index,
+          );
+
+          return (
+            <BoardSpaceTile
+              key={space.index}
+              space={space}
+              propState={propState}
+              owner={owner}
+              playersHere={playersHere}
+              freeParkingPot={game?.freeParkingPot ?? 0}
+              isSelected={selectedSpaceIndex === space.index}
+              onSelect={onSelectSpace}
+            />
+          );
+        })}
+
+        <div
+          className="flex flex-col items-center justify-center bg-[#CFE2CA] p-2 sm:p-4 overflow-hidden"
+          style={{ gridColumn: '2 / 11', gridRow: '2 / 11' }}
+        >
+          <CenterHub room={room} youPlayerId={youPlayerId} onIntent={onIntent} />
+        </div>
+      </div>
+    </div>
+  );
+
+  if (viewMode === '2D') {
+    return (
+      <div className="relative flex h-full w-full flex-col items-center justify-center">
+        <div className="absolute right-2 top-2 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1 shadow-lg backdrop-blur-xs">
+          <button
+            type="button"
+            onClick={() => setViewMode('3D')}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+          >
+            <Box className="h-3.5 w-3.5" />
+            3D View
+          </button>
+        </div>
+        {classic2DBoard}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full min-h-[420px] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120] shadow-2xl select-none">
+      {/* 3D WebGL Scene with graceful 2D fallback */}
+      <WebGLErrorBoundary fallback={classic2DBoard}>
+        <Board3DScene
+          room={room}
+          displayPositions={displayPositions}
+          lastRollId={lastDiceEvent?.id ?? null}
+          selectedSpaceIndex={selectedSpaceIndex}
+          pulseSpaceIndex={pulseSpaceIndex}
+          cameraPreset={cameraPreset}
+          followActive={followActive}
+          cameraVersion={cameraVersion}
+          onSelectSpace={onSelectSpace}
+        />
+      </WebGLErrorBoundary>
+
+      {/* Top-Left Camera & View Controls */}
+      <div className="absolute left-2.5 top-2.5 z-20 flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">
+        <button
+          type="button"
+          onClick={() => {
+            setCameraPreset('ISOMETRIC');
+            setFollowActive(false);
+            setCameraVersion((v) => v + 1);
+          }}
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+            cameraPreset === 'ISOMETRIC' && !followActive
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-300 hover:bg-slate-800'
+          }`}
+          title="Isometric 3D View"
+        >
+          <Box className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Isometric</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCameraPreset('TOP_DOWN');
+            setFollowActive(false);
+            setCameraVersion((v) => v + 1);
+          }}
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+            cameraPreset === 'TOP_DOWN'
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-300 hover:bg-slate-800'
+          }`}
+          title="Top-Down View"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Top-Down</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCameraPreset('ISOMETRIC');
+            setFollowActive((f) => !f);
+          }}
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+            followActive
+              ? 'bg-amber-500 text-slate-950'
+              : 'text-slate-300 hover:bg-slate-800'
+          }`}
+          title="Auto-follow active player"
+        >
+          <Focus className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Follow</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCameraPreset('ISOMETRIC');
+            setFollowActive(false);
+            setCameraVersion((v) => v + 1);
+          }}
+          className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
+          title="Reset Camera"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setViewMode('2D')}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800"
+          title="Switch to Classic 2D Board"
+        >
+          <Grid2x2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">2D</span>
+        </button>
+      </div>
+
+      {/* Compact Corner / Quick-Inspect Bar (preserves accessible board-space-* test hooks) */}
+      <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">
+        {[
+          { idx: 0, label: 'GO' },
+          { idx: 10, label: 'JAIL' },
+          { idx: 20, label: 'FREE' },
+          { idx: 30, label: 'GTJ' },
+        ].map((c) => (
+          <button
+            key={c.idx}
+            type="button"
+            data-testid={`board-space-${c.idx}`}
+            onClick={() => onSelectSpace(c.idx)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${
+              selectedSpaceIndex === c.idx
+                ? 'bg-amber-500 text-slate-950'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Floating Bottom-Center Action HUD (keeps 3D dice tray visible in center) */}
+      <div className="pointer-events-none absolute inset-x-2 bottom-2.5 z-20 flex justify-center">
+        <div className="pointer-events-auto w-full max-w-sm">
+          <CenterHub room={room} youPlayerId={youPlayerId} onIntent={onIntent} />
+        </div>
+      </div>
+    </div>
+  );
+}

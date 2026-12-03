@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+:root {
+  --ui-bg: #0F172A;
+  --ui-surface: #020617;
+  --ui-accent: #10B981;
+  --board-frame: #1E293B;
+  --board-tile: #DCEAD7;
+  --board-felt: #CFE2CA;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--ui-bg);
+    accent-color: var(--ui-accent);
+  }
+
+  ::selection {
+    background-color: var(--ui-accent);
+    color: #020617;
+  }
+}
+
+/* Tactile press feedback */
+.btn-tactile {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, opacity 150ms ease;
+}
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-hover {
+    transition: transform 180ms var(--ease-out), border-color 180ms ease;
+  }
+  .card-hover:hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* Cash delta & toast float-in */
+@keyframes float-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-float-pop {
+  animation: float-pop-in 220ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-pop {
+    animation: fade-only 200ms ease both;
+  }
+  .btn-tactile:active:not(:disabled) {
+    transform: none;
+  }
+  .card-hover:hover {
+    transform: none;
+  }
+}
+
+@keyframes fade-only {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Subtle tactile tabletop board surface */
+.board-surface {
+  background-color: var(--board-tile);
+  background-image: radial-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+/* Custom thin scrollbars for sidebars and modals */
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
