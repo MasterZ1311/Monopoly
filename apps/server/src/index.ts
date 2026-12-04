@@ -6,8 +6,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { Server as SocketIOServer } from 'socket.io';
-import { MONOPOLY_SHARED_VERSION } from '@monopoly/shared';
-import { computeBotAction } from './bots/index.js';
+import { MONOPOLY_SHARED_VERSION, type MegaGameState, type MegaPlayerState } from '@monopoly/shared';
+import { computeBotAction, computeMegaBotAction } from './bots/index.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { registerHttpRoutes } from './http/routes.js';
 import { SqliteRoomStore } from './persistence/sqliteStore.js';
@@ -48,6 +48,22 @@ export async function createServer(overrides: Partial<ServerConfig> = {}): Promi
 
   roomManager.setBotHandler((room, botPlayerId) => {
     if (!room.game || room.status !== 'IN_PROGRESS') return;
+    if (room.settings.mode === 'MEGA') {
+      const action = computeMegaBotAction(
+        room.game as unknown as MegaGameState,
+        room.players as MegaPlayerState[],
+        botPlayerId,
+        room.settings,
+      );
+      if (!action) return;
+      void roomManager.executeAction(
+        room.code,
+        botPlayerId,
+        { actionId: `bot_${randomUUID()}`, payload: {} },
+        action,
+      );
+      return;
+    }
     const action = computeBotAction(
       { game: room.game, players: room.players },
       botPlayerId,

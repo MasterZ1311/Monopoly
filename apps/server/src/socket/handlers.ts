@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   AuctionBidPayloadSchema,
   ChatSendPayloadSchema,
@@ -9,33 +9,47 @@ import {
   GameKickPlayerPayloadSchema,
   JailUseCardPayloadSchema,
   LobbyAddBotPayloadSchema,
+  LobbyAssignTeamSchema,
   LobbyRemovePlayerPayloadSchema,
   LobbySelectTokenPayloadSchema,
   LobbyToggleLockPayloadSchema,
   LobbyToggleReadyPayloadSchema,
   LobbyTransferHostPayloadSchema,
   LobbyUpdateSettingsPayloadSchema,
+  MegaBuildDepotSchema,
+  MegaBuildSkyscraperSchema,
+  MegaBuyStockSchema,
+  MegaChooseRingBridgeSchema,
+  MegaPlayActionCardSchema,
+  MegaSpaceIndexSchema,
+  MegaTeleportTriplesSchema,
+  MegaUseBusTicketSchema,
   RoomJoinPayloadSchema,
   RoomReactionPayloadSchema,
   RoomRejoinPayloadSchema,
   RoomSpectatePayloadSchema,
-  SpaceIndexPayloadSchema,
   TimerGiftTimePayloadSchema,
-  TradeProposePayloadSchema,
-  TradeRespondPayloadSchema,
   createActionEnvelopeSchema,
   type AckResponse,
   type ActionEnvelope,
   type EngineEvent,
   type ErrorCode,
   type GameAction,
+  type MegaAction,
+  type MegaEngineEvent,
   type PlayerId,
   type PublicRoomView,
   type RoomCode,
   type RoomState,
 } from '@monopoly/shared';
 import type { RoomBroadcastCallbacks, RoomManager } from '../rooms/RoomManager.js';
-import { sanitizeGameForClient } from './sanitize.js';
+import {
+  isMegaGame,
+  sanitizeGameForClient,
+  sanitizeMegaGameForClient,
+  sanitizePlayersForClient,
+  sanitizeRoomForClient,
+} from './sanitize.js';
 
 interface SocketAuthData {
   roomCode?: RoomCode;
@@ -61,7 +75,28 @@ function failAck(ack: unknown, code: ErrorCode, message: string): void {
 
 export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbacks {
   return {
-    onRoomSnapshot(code: RoomCode, room: PublicRoomView): void {
+    onRoomSnapshot(
+      code: RoomCode,
+      room: PublicRoomView,
+      rawRoom?: RoomState,
+      spectatorCount?: number,
+    ): void {
+      if (rawRoom && rawRoom.settings.mode === 'MEGA') {
+        const specCount = spectatorCount ?? room.spectatorCount;
+        void io
+          .in(code)
+          .fetchSockets()
+          .then((sockets) => {
+            for (const s of sockets) {
+              const typed = s as unknown as TypedSocket;
+              const viewerId = typed.data.isSpectator ? null : (typed.data.playerId ?? null);
+              s.emit('room:snapshot', {
+                room: sanitizeRoomForClient(rawRoom, specCount, viewerId),
+              });
+            }
+          });
+        return;
+      }
       io.to(code).emit('room:snapshot', { room });
     },
     onPlayerPresence(code: RoomCode, playerId: PlayerId, connected: boolean): void {
@@ -69,13 +104,36 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
     },
     onStateSync(code: RoomCode, room: RoomState): void {
       if (!room.game) return;
+      if (isMegaGame(room.game)) {
+        const megaGame = room.game;
+        const sanitizedGame = sanitizeMegaGameForClient(megaGame);
+        void io
+          .in(code)
+          .fetchSockets()
+          .then((sockets) => {
+            for (const s of sockets) {
+              const typed = s as unknown as TypedSocket;
+              const viewerId = typed.data.isSpectator ? null : (typed.data.playerId ?? null);
+              s.emit('game:state_sync', {
+                stateVersion: room.stateVersion,
+                game: sanitizedGame,
+                players: sanitizePlayersForClient(room.players, viewerId),
+              });
+            }
+          });
+        return;
+      }
       io.to(code).emit('game:state_sync', {
         stateVersion: room.stateVersion,
         game: sanitizeGameForClient(room.game),
         players: room.players,
       });
     },
-    onEngineEvents(code: RoomCode, room: RoomState, events: EngineEvent[]): void {
+    onEngineEvents(
+      code: RoomCode,
+      room: RoomState,
+      events: Array<EngineEvent | MegaEngineEvent>,
+    ): void {
       for (const evt of events) {
         switch (evt.type) {
           case 'DICE_ROLLED':
@@ -87,6 +145,36 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
               toPos: evt.toPos,
               passedGo: evt.passedGo,
               reason: evt.reason,
+            });
+            break;
+          case 'MEGA_DICE_ROLLED':
+            io.to(code).emit('mega:dice_rolled', {
+              playerId: evt.playerId,
+              roll: evt.roll,
+              fromPos: evt.fromPos,
+              toPos: evt.toPos,
+            });
+            break;
+          case 'MEGA_ACTION_CARD_DRAWN':
+            void io
+              .in(code)
+              .fetchSockets()
+              .then((sockets) => {
+                for (const s of sockets) {
+                  const typed = s as unknown as TypedSocket;
+                  if (!typed.data.isSpectator && typed.data.playerId === evt.playerId) {
+                    s.emit('mega:action_card_drawn', {
+                      playerId: evt.playerId,
+                      card: evt.card,
+                    });
+                  }
+                }
+              });
+            break;
+          case 'MEGA_MARKET_EVENT':
+            io.to(code).emit('mega:market_event', {
+              event: evt.event,
+              roundNumber: evt.roundNumber,
             });
             break;
           case 'CARD_DRAWN':
@@ -115,8 +203,12 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
         }
       }
     },
-    onGameOver(code, winnerId, standings): void {
-      io.to(code).emit('game:over', { winnerId, standings });
+    onGameOver(code, winnerId, standings, winningTeamId): void {
+      io.to(code).emit('game:over', {
+        winnerId,
+        standings,
+        winningTeamId: winningTeamId ?? null,
+      });
     },
     onRoomCodeChanged(oldCode, newCode, room): void {
       io.to(oldCode).emit('room:code_changed', { oldCode, newCode, room });
@@ -314,6 +406,24 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       );
     });
 
+    socket.on('lobby:assign_team', async (rawPayload: unknown, ack?: unknown) => {
+      const auth = requirePlayer(ack);
+      if (!auth) return;
+      const parsed = LobbyAssignTeamSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return failAck(ack, 'INVALID_PAYLOAD', parsed.error.issues[0]?.message ?? 'Invalid payload');
+      }
+      replyAck(
+        ack,
+        await roomManager.assignTeam(
+          auth.code,
+          auth.playerId,
+          parsed.data.playerId,
+          parsed.data.teamId,
+        ),
+      );
+    });
+
     socket.on('lobby:regenerate_code', async (_rawPayload: unknown, ack?: unknown) => {
       const auth = requirePlayer(ack);
       if (!auth) return;
@@ -382,10 +492,33 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
     // Gameplay Intents (ActionEnvelope)
     // -------------------------------------------------------------------------
 
+    const FlexSpaceIndexPayloadSchema = z.object({ spaceIndex: MegaSpaceIndexSchema });
+    const FlexTradeBundleSchema = z.object({
+      cash: z.number().int().min(0),
+      propertyIndices: z.array(MegaSpaceIndexSchema),
+      getOutOfJailChance: z.boolean(),
+      getOutOfJailChest: z.boolean(),
+    });
+    const FlexTradeProposePayloadSchema = z.object({
+      toPlayerId: z.string().min(1),
+      offer: FlexTradeBundleSchema,
+      request: FlexTradeBundleSchema,
+    });
+    const FlexTradeRespondPayloadSchema = z.object({
+      tradeId: z.string().min(1),
+      decision: z.enum(['ACCEPT', 'REJECT', 'CANCEL', 'COUNTER']),
+      counterOffer: z
+        .object({
+          offer: FlexTradeBundleSchema,
+          request: FlexTradeBundleSchema,
+        })
+        .optional(),
+    });
+
     function bindGameIntent<T extends z.ZodTypeAny>(
       eventName: string,
       payloadSchema: T,
-      toAction: (payload: z.infer<T>) => GameAction,
+      toAction: (payload: z.infer<T>) => GameAction | MegaAction,
     ): void {
       const envelopeSchema = createActionEnvelopeSchema(payloadSchema);
       socket.on(eventName, async (rawEnvelope: unknown, ack?: unknown) => {
@@ -430,19 +563,19 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       amount: p.amount,
     }));
     bindGameIntent('auction:pass', EmptyPayloadSchema, () => ({ type: 'auction:pass' }));
-    bindGameIntent('build:house', SpaceIndexPayloadSchema, (p) => ({
+    bindGameIntent('build:house', FlexSpaceIndexPayloadSchema, (p) => ({
       type: 'build:house',
       spaceIndex: p.spaceIndex,
     }));
-    bindGameIntent('build:sell_house', SpaceIndexPayloadSchema, (p) => ({
+    bindGameIntent('build:sell_house', FlexSpaceIndexPayloadSchema, (p) => ({
       type: 'build:sell_house',
       spaceIndex: p.spaceIndex,
     }));
-    bindGameIntent('property:mortgage', SpaceIndexPayloadSchema, (p) => ({
+    bindGameIntent('property:mortgage', FlexSpaceIndexPayloadSchema, (p) => ({
       type: 'property:mortgage',
       spaceIndex: p.spaceIndex,
     }));
-    bindGameIntent('property:unmortgage', SpaceIndexPayloadSchema, (p) => ({
+    bindGameIntent('property:unmortgage', FlexSpaceIndexPayloadSchema, (p) => ({
       type: 'property:unmortgage',
       spaceIndex: p.spaceIndex,
     }));
@@ -451,13 +584,13 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       type: 'jail:use_card',
       deck: p.deck,
     }));
-    bindGameIntent('trade:propose', TradeProposePayloadSchema, (p) => ({
+    bindGameIntent('trade:propose', FlexTradeProposePayloadSchema, (p) => ({
       type: 'trade:propose',
       toPlayerId: p.toPlayerId,
       offer: p.offer,
       request: p.request,
     }));
-    bindGameIntent('trade:respond', TradeRespondPayloadSchema, (p) => ({
+    bindGameIntent('trade:respond', FlexTradeRespondPayloadSchema, (p) => ({
       type: 'trade:respond',
       tradeId: p.tradeId,
       decision: p.decision,
@@ -468,6 +601,39 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       type: 'debt:declare_bankruptcy',
     }));
     bindGameIntent('turn:end', EmptyPayloadSchema, () => ({ type: 'turn:end' }));
+
+    // Mega Mode intents
+    bindGameIntent('mega:choose_ring_bridge', MegaChooseRingBridgeSchema, (p) => ({
+      type: 'mega:choose_ring_bridge',
+      cross: p.cross,
+    }));
+    bindGameIntent('mega:use_bus_ticket', MegaUseBusTicketSchema, (p) => ({
+      type: 'mega:use_bus_ticket',
+      targetSteps: p.targetSteps,
+      targetHubIndex: p.targetHubIndex,
+    }));
+    bindGameIntent('mega:teleport_triples', MegaTeleportTriplesSchema, (p) => ({
+      type: 'mega:teleport_triples',
+      targetSpaceIndex: p.targetSpaceIndex,
+    }));
+    bindGameIntent('mega:build_skyscraper', MegaBuildSkyscraperSchema, (p) => ({
+      type: 'mega:build_skyscraper',
+      spaceIndex: p.spaceIndex,
+    }));
+    bindGameIntent('mega:build_depot', MegaBuildDepotSchema, (p) => ({
+      type: 'mega:build_depot',
+      spaceIndex: p.spaceIndex,
+    }));
+    bindGameIntent('mega:buy_stock', MegaBuyStockSchema, (p) => ({
+      type: 'mega:buy_stock',
+      colorGroup: p.colorGroup,
+    }));
+    bindGameIntent('mega:play_action_card', MegaPlayActionCardSchema, (p) => ({
+      type: 'mega:play_action_card',
+      instanceId: p.instanceId,
+      targetPlayerId: p.targetPlayerId,
+      targetSpaceIndex: p.targetSpaceIndex,
+    }));
 
     const giftTimeEnvelopeSchema = createActionEnvelopeSchema(TimerGiftTimePayloadSchema);
     socket.on('timer:gift_time', async (rawEnvelope: unknown, ack?: unknown) => {

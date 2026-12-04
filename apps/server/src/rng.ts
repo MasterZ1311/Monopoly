@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { RngProvider } from '@monopoly/shared';
+import { MEGA_DIE_FACES, type MegaDieFace, type RngProvider } from '@monopoly/shared';
 
 /**
  * Cryptographically strong RNG provider for authoritative server dice rolls and shuffles.
@@ -7,6 +7,10 @@ import type { RngProvider } from '@monopoly/shared';
 export const cryptoRng: RngProvider = {
   rollDie(): 1 | 2 | 3 | 4 | 5 | 6 {
     return randomInt(1, 7) as 1 | 2 | 3 | 4 | 5 | 6;
+  },
+
+  rollMegaDie(): MegaDieFace {
+    return MEGA_DIE_FACES[randomInt(0, MEGA_DIE_FACES.length)]!;
   },
 
   shuffle<T>(items: readonly T[]): T[] {

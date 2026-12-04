@@ -4,12 +4,21 @@ import {
   ROOM_CODE_ALPHABET,
   TOKEN_IDS,
   applyGameAction,
+  applyMegaAction,
+  computeMegaPlayerNetWorth,
   computePlayerNetWorth,
   createInitialGameState,
+  createInitialMegaGameState,
   type AckResponse,
   type ActionEnvelope,
   type EngineEvent,
   type GameAction,
+  type GameState,
+  type MegaAction,
+  type MegaEngineEvent,
+  type MegaGameState,
+  type MegaPlayerState,
+  type MegaWinCondition,
   type Player,
   type PlayerId,
   type PublicRoomSummary,
@@ -23,7 +32,7 @@ import {
 } from '@monopoly/shared';
 import type { ServerConfig } from '../config.js';
 import type { SqliteRoomStore } from '../persistence/sqliteStore.js';
-import { sanitizeGameForClient, sanitizeRoomForClient } from '../socket/sanitize.js';
+import { isMegaGame, sanitizeGameForClient, sanitizeRoomForClient } from '../socket/sanitize.js';
 
 const PLAYER_COLORS = [
   '#ef4444', // Red
@@ -34,6 +43,10 @@ const PLAYER_COLORS = [
   '#ec4899', // Pink
   '#06b6d4', // Cyan
   '#f97316', // Orange
+  '#84cc16', // Lime
+  '#14b8a6', // Teal
+  '#6366f1', // Indigo
+  '#e11d48', // Rose
 ] as const;
 
 const MAX_ACTION_CACHE = 50;
@@ -61,14 +74,24 @@ function verifyPassword(password: string | undefined, storedHash: string | undef
 }
 
 export interface RoomBroadcastCallbacks {
-  onRoomSnapshot(code: RoomCode, room: PublicRoomView): void;
+  onRoomSnapshot(
+    code: RoomCode,
+    room: PublicRoomView,
+    rawRoom?: RoomState,
+    spectatorCount?: number,
+  ): void;
   onPlayerPresence(code: RoomCode, playerId: PlayerId, connected: boolean): void;
   onStateSync(code: RoomCode, room: RoomState): void;
-  onEngineEvents(code: RoomCode, room: RoomState, events: EngineEvent[]): void;
+  onEngineEvents(
+    code: RoomCode,
+    room: RoomState,
+    events: Array<EngineEvent | MegaEngineEvent>,
+  ): void;
   onGameOver(
     code: RoomCode,
     winnerId: PlayerId,
     standings: Array<{ playerId: PlayerId; netWorth: number; bankrupt: boolean }>,
+    winningTeamId?: string | null,
   ): void;
   onRoomCodeChanged?(oldCode: RoomCode, newCode: RoomCode, room: PublicRoomView): void;
   onRoomClosed?(code: RoomCode, reason: string): void;
@@ -92,6 +115,9 @@ interface RoomRuntime {
   usingTimeBank: boolean;
   timeBankStartedAt: number | null;
   timedPlayerId: PlayerId | null;
+  playerTeams: Record<PlayerId, string | null>;
+  teamsEnabled: boolean;
+  megaWinCondition: MegaWinCondition;
 }
 
 export class RoomManager {
@@ -165,6 +191,14 @@ export class RoomManager {
   }
 
   private createRuntime(room: RoomState): RoomRuntime {
+    const playerTeams: Record<PlayerId, string | null> = {};
+    for (const p of room.players) {
+      const t = (p as Partial<MegaPlayerState>).teamId;
+      if (t !== undefined) {
+        playerTeams[p.id] = t;
+      }
+    }
+    const megaGame = isMegaGame(room.game) ? room.game : null;
     return {
       room,
       queue: Promise.resolve(),
@@ -181,11 +215,23 @@ export class RoomManager {
       usingTimeBank: false,
       timeBankStartedAt: null,
       timedPlayerId: null,
+      playerTeams,
+      teamsEnabled: megaGame?.teamsEnabled ?? Object.values(playerTeams).some((t) => t !== null),
+      megaWinCondition: megaGame?.winCondition ?? { type: 'LAST_STANDING' },
     };
   }
 
-  private publicView(runtime: RoomRuntime): PublicRoomView {
-    return sanitizeRoomForClient(runtime.room, runtime.spectators.size);
+  private publicView(runtime: RoomRuntime, viewerPlayerId?: PlayerId | null): PublicRoomView {
+    return sanitizeRoomForClient(runtime.room, runtime.spectators.size, viewerPlayerId);
+  }
+
+  private emitSnapshot(runtime: RoomRuntime): void {
+    this.callbacks.onRoomSnapshot(
+      runtime.room.code,
+      this.publicView(runtime),
+      runtime.room,
+      runtime.spectators.size,
+    );
   }
 
   evictExpiredRooms(now = Date.now()): number {
@@ -259,7 +305,7 @@ export class RoomManager {
 
   private pickNextSeatIndex(players: readonly Player[]): number {
     const used = new Set(players.map((p) => p.seatIndex));
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       if (!used.has(i)) return i;
     }
     return players.length;
@@ -291,6 +337,14 @@ export class RoomManager {
       ...DEFAULT_ROOM_SETTINGS,
       ...partialSettings,
     };
+    if (settings.mode === 'MEGA') {
+      if (partialSettings?.startingCash === undefined) {
+        settings.startingCash = 10_000;
+      }
+      settings.maxPlayers = Math.max(2, Math.min(12, settings.maxPlayers));
+    } else {
+      settings.maxPlayers = Math.max(2, Math.min(8, settings.maxPlayers));
+    }
 
     const playerId = randomUUID();
     const playerToken = randomBytes(24).toString('hex');
@@ -450,8 +504,8 @@ export class RoomManager {
       room.updatedAt = Date.now();
       this.persistNow(runtime);
 
-      const publicRoom = sanitizeRoomForClient(room);
-      this.callbacks.onRoomSnapshot(room.code, publicRoom);
+      const publicRoom = this.publicView(runtime, playerId);
+      this.emitSnapshot(runtime);
 
       return {
         ok: true,
@@ -504,7 +558,7 @@ export class RoomManager {
       room.updatedAt = Date.now();
       runtime.dirty = true;
 
-      const publicRoom = sanitizeRoomForClient(room);
+      const publicRoom = this.publicView(runtime, playerId);
       if (!wasConnected) {
         this.callbacks.onPlayerPresence(room.code, playerId, true);
       }
@@ -681,6 +735,19 @@ export class RoomManager {
       }
 
       const nextSettings: RoomSettings = { ...room.settings, ...partial };
+      if (nextSettings.mode === 'CLASSIC' && nextSettings.maxPlayers > 8) {
+        return {
+          ok: false,
+          code: 'RULE_VIOLATION',
+          message: 'Classic mode supports at most 8 players',
+        };
+      }
+      if (nextSettings.mode === 'MEGA' && partial.mode === 'MEGA' && partial.startingCash === undefined && room.settings.startingCash === 1500) {
+        nextSettings.startingCash = 10_000;
+      }
+      if (nextSettings.mode === 'CLASSIC' && partial.mode === 'CLASSIC' && partial.startingCash === undefined && room.settings.startingCash === 10_000) {
+        nextSettings.startingCash = 1500;
+      }
       if (nextSettings.maxPlayers < room.players.length) {
         return {
           ok: false,
@@ -697,7 +764,53 @@ export class RoomManager {
       room.stateVersion += 1;
       room.updatedAt = Date.now();
       this.persistNow(runtime);
-      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+      this.emitSnapshot(runtime);
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async assignTeam(
+    code: string,
+    callerId: PlayerId,
+    targetPlayerId: PlayerId,
+    teamId: string | null,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Can only assign teams in lobby' };
+      }
+      if (room.settings.mode !== 'MEGA') {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Teams are only supported in Mega Mode' };
+      }
+
+      const actor = room.players.find((p) => p.id === callerId);
+      if (!actor) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Player not in room' };
+      }
+      if (!actor.isHost && callerId !== targetPlayerId) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Only host can assign other players to teams' };
+      }
+
+      const target = room.players.find((p) => p.id === targetPlayerId);
+      if (!target) {
+        return { ok: false, code: 'RULE_VIOLATION', message: 'Target player not found' };
+      }
+
+      runtime.playerTeams[targetPlayerId] = teamId;
+      runtime.teamsEnabled = Object.values(runtime.playerTeams).some((t) => t !== null);
+      (target as Partial<MegaPlayerState>).teamId = teamId;
+
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      this.persistNow(runtime);
+      this.emitSnapshot(runtime);
 
       return { ok: true, data: { stateVersion: room.stateVersion } };
     });
@@ -1291,15 +1404,32 @@ export class RoomManager {
       runtime.lobbyDisconnectTimers.clear();
 
       const now = Date.now();
-      const { game, players } = createInitialGameState(room.players, room.settings, this.rng, now);
-      room.status = 'IN_PROGRESS';
-      room.game = game;
-      room.players = players;
+      if (room.settings.mode === 'MEGA') {
+        const { game, players } = createInitialMegaGameState(
+          room.players,
+          room.settings,
+          this.rng,
+          {
+            teamsEnabled: runtime.teamsEnabled,
+            playerTeams: runtime.playerTeams,
+            winCondition: runtime.megaWinCondition,
+          },
+          now,
+        );
+        room.status = 'IN_PROGRESS';
+        room.game = game as unknown as GameState;
+        room.players = players;
+      } else {
+        const { game, players } = createInitialGameState(room.players, room.settings, this.rng, now);
+        room.status = 'IN_PROGRESS';
+        room.game = game;
+        room.players = players;
+      }
       room.stateVersion += 1;
       room.updatedAt = now;
       this.persistNow(runtime);
 
-      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+      this.emitSnapshot(runtime);
       this.scheduleTimersForCurrentPhase(runtime);
       this.scheduleBotIfNeeded(runtime);
 
@@ -1315,7 +1445,7 @@ export class RoomManager {
     code: string,
     playerId: PlayerId,
     envelope: ActionEnvelope<unknown>,
-    action: GameAction,
+    action: GameAction | MegaAction,
   ): Promise<AckResponse<{ stateVersion: number }>> {
     const normalized = this.normalizeCode(code);
     if (!this.runtimes.has(normalized)) {
@@ -1363,7 +1493,8 @@ export class RoomManager {
       if (callerId === targetPlayerId) {
         return { ok: false, code: 'RULE_VIOLATION', message: 'Cannot gift time to yourself' };
       }
-      if (room.game.giftedTimeThisTurnBy.includes(callerId)) {
+      const giftedBy = (room.game.giftedTimeThisTurnBy ??= []);
+      if (giftedBy.includes(callerId)) {
         return { ok: false, code: 'RULE_VIOLATION', message: 'Already gifted time this turn' };
       }
 
@@ -1374,12 +1505,12 @@ export class RoomManager {
       if (targetPlayerId !== expectedTargetId) {
         return { ok: false, code: 'RULE_VIOLATION', message: 'Target is not the active timed player' };
       }
-      if (room.game.turnDeadlineAt === null) {
+      if (room.game.turnDeadlineAt == null) {
         return { ok: false, code: 'RULE_VIOLATION', message: 'Turn timer is disabled' };
       }
 
       room.game.turnDeadlineAt += GIFT_TIME_MS;
-      room.game.giftedTimeThisTurnBy.push(callerId);
+      giftedBy.push(callerId);
       room.stateVersion += 1;
       room.updatedAt = Date.now();
       runtime.dirty = true;
@@ -1408,7 +1539,7 @@ export class RoomManager {
   private applyActionInternal(
     runtime: RoomRuntime,
     playerId: PlayerId,
-    action: GameAction,
+    action: GameAction | MegaAction,
     isTimeout: boolean,
   ): AckResponse<{ stateVersion: number }> {
     const { room } = runtime;
@@ -1423,21 +1554,48 @@ export class RoomManager {
     const prevPlayerId = room.game.currentPlayerId;
     const prevPhase = room.game.phase;
 
-    const engineResult = applyGameAction(
-      { game: room.game, players: room.players },
-      playerId,
-      action,
-      this.rng,
-      room.settings,
-      now,
-    );
+    const isMega = room.settings.mode === 'MEGA' && isMegaGame(room.game);
+    let updatedGame: GameState;
+    let updatedPlayers: Player[];
+    let events: Array<EngineEvent | MegaEngineEvent>;
 
-    if (!engineResult.ok) {
-      return { ok: false, code: engineResult.code, message: engineResult.message };
+    if (isMega) {
+      const megaRes = applyMegaAction(
+        {
+          game: room.game as unknown as MegaGameState,
+          players: room.players as MegaPlayerState[],
+        },
+        playerId,
+        action as MegaAction,
+        this.rng,
+        room.settings,
+        now,
+      );
+      if (!megaRes.ok) {
+        return { ok: false, code: megaRes.code, message: megaRes.message };
+      }
+      updatedGame = megaRes.game as unknown as GameState;
+      updatedPlayers = megaRes.players;
+      events = megaRes.events;
+    } else {
+      const engineResult = applyGameAction(
+        { game: room.game, players: room.players },
+        playerId,
+        action as GameAction,
+        this.rng,
+        room.settings,
+        now,
+      );
+      if (!engineResult.ok) {
+        return { ok: false, code: engineResult.code, message: engineResult.message };
+      }
+      updatedGame = engineResult.game;
+      updatedPlayers = engineResult.players;
+      events = engineResult.events;
     }
 
-    room.game = engineResult.game;
-    room.players = engineResult.players;
+    room.game = updatedGame;
+    room.players = updatedPlayers;
     room.stateVersion += 1;
     room.updatedAt = now;
 
@@ -1458,7 +1616,7 @@ export class RoomManager {
       runtime.timedPlayerId = null;
     }
 
-    const turnEnded = engineResult.events.some((e) => e.type === 'TURN_ENDED');
+    const turnEnded = events.some((e) => e.type === 'TURN_ENDED');
     if (turnEnded && !isTimeout && !runtime.usingTimeBank) {
       const prevPlayer = room.players.find((p) => p.id === prevPlayerId);
       if (prevPlayer && !prevPlayer.bankrupt) {
@@ -1470,7 +1628,7 @@ export class RoomManager {
       }
     }
 
-    const shouldPersistImmediately = engineResult.events.some(
+    const shouldPersistImmediately = events.some(
       (e) =>
         e.type === 'TURN_ENDED' ||
         e.type === 'TRADE_RESPONDED' ||
@@ -1485,15 +1643,18 @@ export class RoomManager {
       this.clearAllTimers(runtime);
       this.persistNow(runtime);
 
-      this.callbacks.onEngineEvents(room.code, room, engineResult.events);
+      this.callbacks.onEngineEvents(room.code, room, events);
       this.callbacks.onStateSync(room.code, room);
 
       const standings = room.players.map((p) => ({
         playerId: p.id,
-        netWorth: computePlayerNetWorth(room.game!, p),
+        netWorth: isMegaGame(room.game)
+          ? computeMegaPlayerNetWorth(room.game, p as MegaPlayerState)
+          : computePlayerNetWorth(room.game!, p),
         bankrupt: p.bankrupt,
       }));
-      this.callbacks.onGameOver(room.code, room.game.winnerId, standings);
+      const winningTeamId = isMegaGame(room.game) ? room.game.winningTeamId : null;
+      this.callbacks.onGameOver(room.code, room.game.winnerId, standings, winningTeamId);
       return { ok: true, data: { stateVersion: room.stateVersion } };
     }
 
@@ -1503,7 +1664,7 @@ export class RoomManager {
       runtime.dirty = true;
     }
 
-    this.callbacks.onEngineEvents(room.code, room, engineResult.events);
+    this.callbacks.onEngineEvents(room.code, room, events);
     this.callbacks.onStateSync(room.code, room);
 
     this.scheduleTimersForCurrentPhase(runtime);
@@ -1570,7 +1731,7 @@ export class RoomManager {
     const timedPlayerId =
       game.phase === 'DEBT_RESOLUTION' && game.debt ? game.debt.debtorId : game.currentPlayerId;
 
-    if (game.turnDeadlineAt === null) {
+    if (game.turnDeadlineAt == null) {
       game.turnDeadlineAt = now + room.settings.turnTimerSeconds * 1000;
     }
 
@@ -1645,7 +1806,7 @@ export class RoomManager {
         return;
       }
 
-      const fallback = this.getTimeoutFallbackAction(game.phase);
+      const fallback = this.getTimeoutFallbackAction(game.phase, player.position);
       if (fallback) {
         this.applyActionInternal(runtime, timedPlayerId, fallback, true);
       }
@@ -1661,7 +1822,10 @@ export class RoomManager {
     });
   }
 
-  private getTimeoutFallbackAction(phase: string): GameAction | null {
+  private getTimeoutFallbackAction(
+    phase: string,
+    playerPosition = 0,
+  ): GameAction | MegaAction | null {
     switch (phase) {
       case 'PRE_ROLL':
       case 'AWAITING_UTILITY_ROLL':
@@ -1670,6 +1834,10 @@ export class RoomManager {
         return { type: 'game:choose_income_tax', choice: 'FLAT_200' };
       case 'AWAITING_BUY_DECISION':
         return { type: 'game:decline_property' };
+      case 'AWAITING_RING_BRIDGE_CHOICE':
+        return { type: 'mega:choose_ring_bridge', cross: false };
+      case 'AWAITING_TRIPLES_TELEPORT':
+        return { type: 'mega:teleport_triples', targetSpaceIndex: playerPosition };
       case 'TURN_END_READY':
         return { type: 'turn:end' };
       default:
