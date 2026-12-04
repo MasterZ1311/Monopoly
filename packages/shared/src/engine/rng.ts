@@ -1,6 +1,26 @@
+export type MegaDieFace = '+1' | '+2' | '+3' | 'MR_MONOPOLY' | 'BUS_TICKET' | 'RING_SWITCH';
+
+export const MEGA_DIE_FACES: readonly MegaDieFace[] = [
+  '+1',
+  '+2',
+  '+3',
+  'MR_MONOPOLY',
+  'BUS_TICKET',
+  'RING_SWITCH',
+] as const;
+
 export interface RngProvider {
   rollDie(): 1 | 2 | 3 | 4 | 5 | 6;
+  rollMegaDie?(): MegaDieFace;
   shuffle<T>(items: readonly T[]): T[];
+}
+
+export function rollMegaDieFromRng(rng: RngProvider): MegaDieFace {
+  if (rng.rollMegaDie) {
+    return rng.rollMegaDie();
+  }
+  const idx = rng.rollDie() - 1;
+  return MEGA_DIE_FACES[idx] ?? '+1';
 }
 
 /**
@@ -20,6 +40,10 @@ export function createSeededRng(seed: number): RngProvider {
   return {
     rollDie(): 1 | 2 | 3 | 4 | 5 | 6 {
       return (Math.floor(nextFloat() * 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
+    },
+    rollMegaDie(): MegaDieFace {
+      const idx = Math.floor(nextFloat() * 6);
+      return MEGA_DIE_FACES[idx] ?? '+1';
     },
     shuffle<T>(items: readonly T[]): T[] {
       const copy = [...items];

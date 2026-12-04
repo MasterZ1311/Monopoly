@@ -12,9 +12,10 @@ export const RoomCodeSchema = z
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/, 'Invalid room code');
 
 export const RoomSettingsSchema = z.object({
-  maxPlayers: z.number().int().min(2).max(8),
+  mode: z.enum(['CLASSIC', 'MEGA']).default('CLASSIC'),
+  maxPlayers: z.number().int().min(2).max(12),
   isPrivate: z.boolean(),
-  startingCash: z.number().int().min(500).max(10000),
+  startingCash: z.number().int().min(500).max(50000),
   auctionsEnabled: z.boolean(),
   freeParkingPot: z.boolean(),
   doubleGoOnExactLanding: z.boolean(),

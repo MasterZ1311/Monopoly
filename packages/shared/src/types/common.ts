@@ -6,6 +6,8 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export type RoomStatus = 'LOBBY' | 'IN_PROGRESS' | 'FINISHED';
 
+export type GameMode = 'CLASSIC' | 'MEGA';
+
 export type ColorGroup =
   | 'BROWN'
   | 'LIGHT_BLUE'
@@ -37,6 +39,10 @@ export const TOKEN_IDS = [
   'BOOT',
   'WHEELBARROW',
   'CAT',
+  'ROCKET',
+  'DIAMOND',
+  'CROWN',
+  'TRAIN_ENGINE',
 ] as const;
 
 export type TokenId = (typeof TOKEN_IDS)[number];
