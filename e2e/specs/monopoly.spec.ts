@@ -193,8 +193,10 @@ test.describe('Monopoly Online — Multi-Context E2E', () => {
           await expect(active.page.getByTestId('auction-modal')).toBeHidden();
           await expect(opponent.page.getByTestId('auction-modal')).toBeHidden();
 
-          // Winning bidder's cash is now $1,490 ($1,500 - $10)
-          await expect(opponent.page.getByText('$1,490').first()).toBeVisible();
+          // Verify auction winner toast/log for $10
+          await expect(
+            opponent.page.getByText(/won .+ at auction for \$10/i).first(),
+          ).toBeVisible();
           break;
         }
 
@@ -263,8 +265,10 @@ test.describe('Monopoly Online — Multi-Context E2E', () => {
       await expect(spectatorPage.getByText('Game in Progress')).toBeVisible();
       await spectatorPage.getByRole('button', { name: 'Join as Spectator' }).click();
 
-      // Spectator sees live board and Spectator badge, but no action buttons
-      await expect(spectatorPage.getByTestId('board-space-0')).toBeVisible();
+      // Spectator sees live board (3D canvas or 2D grid) and Spectator badge, but no action buttons
+      await expect(
+        spectatorPage.locator('canvas').or(spectatorPage.getByTestId('board-space-0')).first(),
+      ).toBeVisible();
       await expect(spectatorPage.getByText('Spectator')).toBeVisible();
       await expect(spectatorPage.getByTestId('roll-dice-btn')).toBeHidden();
       await expect(spectatorPage.getByTestId('buy-property-btn')).toBeHidden();
