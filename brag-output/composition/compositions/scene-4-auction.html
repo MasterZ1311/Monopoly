@@ -1,0 +1,270 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 100px 180px;
+      font-family: "Inter", sans-serif;
+      color: #F8FAFC;
+    }
+    .s4-modal {
+      position: relative;
+      width: 780px;
+      background: #0F172A;
+      border: 2px solid #334155;
+      border-radius: 32px;
+      padding: 44px;
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .s4-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s4-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .s4-gavel {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #FBBF24;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 900;
+    }
+    .s4-title {
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .s4-sub {
+      font-size: 18px;
+      color: #94A3B8;
+    }
+    .s4-active-pill {
+      background: #1E293B;
+      color: #CBD5E1;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 8px 18px;
+      border-radius: 9999px;
+    }
+    .s4-timer-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 9999px;
+      background: #1E293B;
+      overflow: hidden;
+    }
+    .s4-timer-fill {
+      width: 100%;
+      height: 100%;
+      background: #F59E0B;
+      transform-origin: left center;
+    }
+    .s4-prop {
+      border-radius: 20px;
+      border: 1.5px solid #334155;
+      overflow: hidden;
+      background: #020617;
+    }
+    .s4-prop-bar {
+      background: #1D4ED8;
+      padding: 14px 24px;
+      font-size: 24px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .s4-bid-row {
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s4-bid-label {
+      font-size: 18px;
+      color: #94A3B8;
+    }
+    .s4-bid-leader {
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .s4-bid-amount {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 48px;
+      font-weight: 900;
+      color: #34D399;
+    }
+    .s4-actions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .s4-btn {
+      background: #1E293B;
+      border: 1.5px solid #334155;
+      color: #F8FAFC;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      font-weight: 800;
+      padding: 18px 0;
+      border-radius: 16px;
+      text-align: center;
+    }
+    .s4-btn-target {
+      background: #10B981;
+      border-color: #10B981;
+      color: #020617;
+    }
+    .s4-sold {
+      position: absolute;
+      right: -28px;
+      top: -24px;
+      background: #10B981;
+      color: #020617;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 26px;
+      font-weight: 900;
+      padding: 14px 28px;
+      border-radius: 18px;
+      box-shadow: 0 16px 40px rgba(16, 185, 129, 0.45);
+    }
+    .s4-cursor {
+      position: absolute;
+      left: 470px;
+      top: 455px;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      z-index: 20;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene4" data-width="1920" data-height="1080">
+    <div id="s4-modal" class="clip s4-modal" data-start="0" data-duration="5">
+      <div id="s4-sold" class="s4-sold">SOLD TO ALEX · $310</div>
+
+      <div class="s4-top">
+        <div class="s4-title-wrap">
+          <div class="s4-gavel">⚖</div>
+          <div>
+            <div class="s4-title">Live Property Auction</div>
+            <div class="s4-sub">Real-time countdown · no stalling</div>
+          </div>
+        </div>
+        <div class="s4-active-pill">2 active</div>
+      </div>
+
+      <div class="s4-timer-track">
+        <div id="s4-timer-fill" class="s4-timer-fill"></div>
+      </div>
+
+      <div class="s4-prop">
+        <div class="s4-prop-bar">Boardwalk · Dark Blue</div>
+        <div class="s4-bid-row">
+          <div>
+            <div class="s4-bid-label">Highest Bidder</div>
+            <div id="s4-leader" class="s4-bid-leader">Maya · Racecar</div>
+          </div>
+          <div id="s4-bid-260" class="s4-bid-amount">$260</div>
+        </div>
+      </div>
+
+      <div class="s4-actions">
+        <div class="s4-btn">+$1</div>
+        <div class="s4-btn">+$10</div>
+        <div id="s4-btn-50" class="s4-btn s4-btn-target">+$50</div>
+        <div class="s4-btn">+$100</div>
+      </div>
+
+      <svg id="s4-cursor" class="s4-cursor" viewBox="0 0 24 24" fill="none" data-layout-ignore="true">
+        <path d="M5 3L19 12L12 14L9 21L5 3Z" fill="#FFFFFF" stroke="#020617" stroke-width="2" stroke-linejoin="round" />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const leaderEl = document.getElementById("s4-leader");
+    const bidEl = document.getElementById("s4-bid-260");
+
+    tl.fromTo(
+      "#s4-modal",
+      { opacity: 0, scale: 0.94, y: 20 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.3, ease: "power4.out" },
+      0
+    );
+
+    // Countdown bar ticks smoothly from 100% -> 25%
+    tl.fromTo(
+      "#s4-timer-fill",
+      { scaleX: 0.85 },
+      { scaleX: 0.18, duration: 3.1, ease: "none" },
+      0.1
+    );
+
+    // Cursor moves to +$50 and clicks at 2.0s (14.0s global)
+    tl.fromTo(
+      "#s4-cursor",
+      { opacity: 0, x: 180, y: 120 },
+      { opacity: 1, x: 0, y: 0, duration: 0.5, ease: "power3.out" },
+      1.3
+    );
+    tl.to("#s4-btn-50", { scale: 0.93, duration: 0.08, ease: "power2.in" }, 1.96);
+    tl.to("#s4-btn-50", { scale: 1, duration: 0.14, ease: "power2.out" }, 2.04);
+
+    // Deterministic text swap at 2.05s via timeline progress callback
+    tl.call(
+      () => {
+        if (tl.time() >= 2.05) {
+          leaderEl.textContent = "Alex · Top Hat";
+          bidEl.textContent = "$310";
+        } else {
+          leaderEl.textContent = "Maya · Racecar";
+          bidEl.textContent = "$260";
+        }
+      },
+      null,
+      2.05
+    );
+
+    tl.fromTo(
+      "#s4-bid-260",
+      { scale: 1.18 },
+      { scale: 1, duration: 0.24, ease: "power4.out" },
+      2.06
+    );
+
+    tl.to("#s4-cursor", { opacity: 0, duration: 0.2 }, 2.6);
+
+    // SOLD stamp lands at 3.2s
+    tl.fromTo(
+      "#s4-sold",
+      { opacity: 0, scale: 1.25, rotation: -6 },
+      { opacity: 1, scale: 1, rotation: -3, duration: 0.28, ease: "back.out(1.4)" },
+      3.15
+    );
+
+    tl.to(
+      "#s4-modal",
+      { opacity: 0, filter: "blur(8px)", scale: 1.04, duration: 0.25, ease: "power3.in" },
+      4.72
+    );
+
+    window.__timelines["scene4"] = tl;
+    tl.seek(0);
+  </script>
+</template>

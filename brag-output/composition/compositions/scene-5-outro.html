@@ -1,0 +1,117 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 120px 200px;
+      font-family: "Inter", sans-serif;
+      color: #F8FAFC;
+    }
+    .s5-glow {
+      position: absolute;
+      width: 1000px;
+      height: 1000px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, transparent 65%);
+      pointer-events: none;
+    }
+    .s5-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 28px;
+    }
+    .s5-logo-box {
+      width: 96px;
+      height: 96px;
+      border-radius: 28px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 2px solid rgba(16, 185, 129, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #34D399;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 40px;
+      font-weight: 900;
+      box-shadow: 0 20px 50px rgba(16, 185, 129, 0.25);
+    }
+    .s5-title {
+      font-size: 88px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #FFFFFF;
+    }
+    .s5-sub {
+      font-size: 32px;
+      font-weight: 600;
+      color: #CBD5E1;
+    }
+    .s5-cta {
+      margin-top: 10px;
+      background: #10B981;
+      color: #020617;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 900;
+      padding: 18px 40px;
+      border-radius: 9999px;
+      box-shadow: 0 14px 40px rgba(16, 185, 129, 0.35);
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene5" data-width="1920" data-height="1080">
+    <div id="s5-glow" class="s5-glow" data-layout-ignore="true"></div>
+
+    <div id="s5-wrap" class="clip s5-wrap" data-start="0" data-duration="3">
+      <div id="s5-logo" class="s5-logo-box">🎲</div>
+      <h1 id="s5-title" class="s5-title" data-var-text="productName">Monopoly Online</h1>
+      <p id="s5-sub" class="s5-sub">Real rules. Live auctions. AI bots. 3D board.</p>
+      <div id="s5-cta" class="s5-cta">monopoly.app/room/K7M9P2</div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#s5-glow",
+      { opacity: 0.3, scale: 0.85 },
+      { opacity: 1, scale: 1.05, duration: 0.5, ease: "power3.out" },
+      0
+    );
+    tl.fromTo(
+      "#s5-logo",
+      { opacity: 0, scale: 0.7 },
+      { opacity: 1, scale: 1, duration: 0.32, ease: "back.out(1.4)" },
+      0.02
+    );
+    tl.fromTo(
+      "#s5-title",
+      { opacity: 0, filter: "blur(10px)", scale: 0.95 },
+      { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.35, ease: "power4.out" },
+      0.08
+    );
+    tl.fromTo(
+      "#s5-sub",
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.28, ease: "power3.out" },
+      0.24
+    );
+    tl.fromTo(
+      "#s5-cta",
+      { opacity: 0, y: 16, scale: 0.94 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: "power4.out" },
+      0.38
+    );
+
+    window.__timelines["scene5"] = tl;
+    tl.seek(0);
+  </script>
+</template>

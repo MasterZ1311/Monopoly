@@ -1,0 +1,277 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 100px 180px;
+      font-family: "Inter", sans-serif;
+      color: #F8FAFC;
+    }
+    .s2-shell {
+      position: relative;
+      width: 1240px;
+      background: #020617;
+      border: 2px solid #1E293B;
+      border-radius: 32px;
+      padding: 44px;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .s2-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #1E293B;
+      padding-bottom: 20px;
+    }
+    .s2-title {
+      font-size: 32px;
+      font-weight: 800;
+      color: #F8FAFC;
+    }
+    .s2-seats-meta {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      color: #94A3B8;
+    }
+    .s2-sharebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0F172A;
+      border: 1.5px solid #334155;
+      border-radius: 20px;
+      padding: 20px 28px;
+    }
+    .s2-share-left {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .s2-code-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34D399;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      padding: 10px 20px;
+      border-radius: 14px;
+    }
+    .s2-url {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 24px;
+      color: #CBD5E1;
+    }
+    .s2-copy-btn {
+      background: #10B981;
+      color: #020617;
+      font-size: 22px;
+      font-weight: 800;
+      padding: 14px 28px;
+      border-radius: 14px;
+    }
+    .s2-toast {
+      position: absolute;
+      top: -28px;
+      right: 44px;
+      background: #10B981;
+      color: #020617;
+      font-size: 22px;
+      font-weight: 800;
+      padding: 12px 26px;
+      border-radius: 9999px;
+      box-shadow: 0 12px 30px rgba(16, 185, 129, 0.35);
+    }
+    .s2-roster {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .s2-player {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0F172A;
+      border: 1.5px solid #1E293B;
+      border-radius: 18px;
+      padding: 20px 28px;
+    }
+    .s2-player-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .s2-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 900;
+      color: #020617;
+    }
+    .s2-pname {
+      font-size: 26px;
+      font-weight: 700;
+      color: #F8FAFC;
+    }
+    .s2-ptoken {
+      font-size: 20px;
+      color: #94A3B8;
+      margin-left: 10px;
+    }
+    .s2-badge-ready {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34D399;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 9999px;
+    }
+    .s2-badge-bot {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #FBBF24;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 9999px;
+    }
+    .s2-cursor {
+      position: absolute;
+      left: 980px;
+      top: 175px;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      z-index: 20;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene2" data-width="1920" data-height="1080">
+    <div id="s2-shell" class="clip s2-shell" data-start="0" data-duration="4">
+      <div id="s2-toast" class="s2-toast">Invite link copied!</div>
+
+      <div class="s2-header">
+        <div class="s2-title">Game Lobby</div>
+        <div class="s2-seats-meta">3 / 6 Seats Filled</div>
+      </div>
+
+      <div class="s2-sharebar">
+        <div class="s2-share-left">
+          <div class="s2-code-pill">K7M9P2</div>
+          <div class="s2-url">monopoly.app/room/K7M9P2</div>
+        </div>
+        <div id="s2-copy-btn" class="s2-copy-btn">Copy Link</div>
+      </div>
+
+      <div class="s2-roster">
+        <div id="s2-p1" class="s2-player">
+          <div class="s2-player-left">
+            <div class="s2-avatar" style="background: #10B981;">A</div>
+            <div>
+              <span class="s2-pname">Alex</span>
+              <span class="s2-ptoken">Top Hat · Host</span>
+            </div>
+          </div>
+          <div class="s2-badge-ready">READY</div>
+        </div>
+
+        <div id="s2-p2" class="s2-player">
+          <div class="s2-player-left">
+            <div class="s2-avatar" style="background: #38BDF8;">M</div>
+            <div>
+              <span class="s2-pname">Maya</span>
+              <span class="s2-ptoken">Racecar</span>
+            </div>
+          </div>
+          <div class="s2-badge-ready">READY</div>
+        </div>
+
+        <div id="s2-p3" class="s2-player">
+          <div class="s2-player-left">
+            <div class="s2-avatar" style="background: #F59E0B;">B</div>
+            <div>
+              <span class="s2-pname">Bot-1</span>
+              <span class="s2-ptoken">Battleship · AI</span>
+            </div>
+          </div>
+          <div class="s2-badge-bot">BALANCED BOT</div>
+        </div>
+      </div>
+
+      <svg id="s2-cursor" class="s2-cursor" viewBox="0 0 24 24" fill="none" data-layout-ignore="true">
+        <path d="M5 3L19 12L12 14L9 21L5 3Z" fill="#FFFFFF" stroke="#020617" stroke-width="2" stroke-linejoin="round" />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#s2-shell",
+      { opacity: 0, scale: 0.96, y: 24 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.35, ease: "power4.out" },
+      0
+    );
+
+    // Cursor glides to Copy Link button and clicks at 0.6s
+    tl.fromTo(
+      "#s2-cursor",
+      { opacity: 0, x: 180, y: 140 },
+      { opacity: 1, x: 40, y: -12, duration: 0.45, ease: "power3.out" },
+      0.1
+    );
+    tl.to("#s2-copy-btn", { scale: 0.94, duration: 0.08, ease: "power2.in" }, 0.56);
+    tl.to("#s2-copy-btn", { scale: 1, duration: 0.14, ease: "power2.out" }, 0.64);
+    tl.fromTo(
+      "#s2-toast",
+      { opacity: 0, y: 10, scale: 0.92 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: "power4.out" },
+      0.64
+    );
+    tl.to("#s2-cursor", { opacity: 0, duration: 0.2 }, 1.1);
+
+    // 3 player/bot cards arrive on the 120 BPM beat grid (1.02s, 1.53s, 2.03s)
+    tl.fromTo(
+      "#s2-p1",
+      { opacity: 0, x: -32 },
+      { opacity: 1, x: 0, duration: 0.28, ease: "power4.out" },
+      1.02
+    );
+    tl.fromTo(
+      "#s2-p2",
+      { opacity: 0, x: -32 },
+      { opacity: 1, x: 0, duration: 0.28, ease: "power4.out" },
+      1.53
+    );
+    tl.fromTo(
+      "#s2-p3",
+      { opacity: 0, x: -32 },
+      { opacity: 1, x: 0, duration: 0.28, ease: "power4.out" },
+      2.03
+    );
+
+    tl.to(
+      "#s2-shell",
+      { opacity: 0, scale: 0.96, filter: "blur(6px)", duration: 0.25, ease: "power3.in" },
+      3.72
+    );
+
+    window.__timelines["scene2"] = tl;
+    tl.seek(0);
+  </script>
+</template>

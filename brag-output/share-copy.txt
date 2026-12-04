@@ -1,0 +1,2 @@
+Made Monopoly Online — an online multiplayer Monopoly web app where friends join via a single room link.
+Real rules, live property auctions, AI bots, and a 2D/3D tabletop board in your browser.
