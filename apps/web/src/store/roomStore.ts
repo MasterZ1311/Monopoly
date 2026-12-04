@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   AuctionState,
   CardDefinition,
+  MegaDieFace,
   PlayerId,
   PublicGameView,
   PublicPlayerView,
@@ -12,6 +13,7 @@ import type {
   TradeOffer,
 } from '@monopoly/shared';
 import {
+  apiUrl,
   clearSeat,
   emitAction,
   emitWithAck,
@@ -36,6 +38,8 @@ export interface DiceRollEvent {
   playerId: string;
   d1: number;
   d2: number;
+  megaDie?: MegaDieFace;
+  isTriples?: boolean;
   fromPos: number;
   toPos: number;
   passedGo: boolean;
@@ -344,6 +348,8 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         playerId: string;
         d1: number;
         d2: number;
+        megaDie?: MegaDieFace;
+        isTriples?: boolean;
         fromPos: number;
         toPos: number;
         passedGo: boolean;
@@ -423,7 +429,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     set({ joining: true, error: null, roomEdgeState: 'NONE', roomClosedReason: null });
 
     try {
-      const resp = await fetch(`/api/rooms/${normalized}`);
+      const resp = await fetch(apiUrl(`/api/rooms/${normalized}`));
       if (resp.status === 404) {
         set({ joining: false, error: 'Room not found or expired.', roomEdgeState: 'NOT_FOUND' });
         return 'NOT_FOUND';

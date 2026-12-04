@@ -12,11 +12,16 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
     onUpdate({ [key]: value });
   };
 
+  const isMega = settings.mode === 'MEGA';
+  const maxPlayerOptions = isMega
+    ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    : [2, 3, 4, 5, 6, 7, 8];
+
   return (
     <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-          House Rules & Timers
+          {isMega ? 'Mega Rules & Timers' : 'House Rules & Timers'}
         </h2>
         {!isHost && (
           <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-400">
@@ -34,10 +39,20 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
             onChange={(e) => onUpdate({ startingCash: Number(e.target.value) })}
             className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-slate-100 disabled:opacity-60"
           >
-            <option value={1000}>$1,000 (Tight)</option>
-            <option value={1500}>$1,500 (Official)</option>
-            <option value={2000}>$2,000 (Fast)</option>
-            <option value={2500}>$2,500 (Rich)</option>
+            {isMega ? (
+              <>
+                <option value={5000}>$5,000 (Tight Mega)</option>
+                <option value={10000}>$10,000 (Mega Default)</option>
+                <option value={25000}>$25,000 (Billionaire)</option>
+              </>
+            ) : (
+              <>
+                <option value={1000}>$1,000 (Tight)</option>
+                <option value={1500}>$1,500 (Official)</option>
+                <option value={2000}>$2,000 (Fast)</option>
+                <option value={2500}>$2,500 (Rich)</option>
+              </>
+            )}
           </select>
         </label>
 
@@ -49,7 +64,7 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
             onChange={(e) => onUpdate({ maxPlayers: Number(e.target.value) })}
             className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-slate-100 disabled:opacity-60"
           >
-            {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+            {maxPlayerOptions.map((n) => (
               <option key={n} value={n}>
                 {n} Players
               </option>

@@ -4,6 +4,12 @@ import type { AckResponse, ActionEnvelope } from '@monopoly/shared';
 const SEAT_PREFIX = 'monopoly:seat:';
 const NICKNAME_KEY = 'monopoly:nickname';
 
+export const SERVER_URL = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SERVER_URL ?? '').replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  return `${SERVER_URL}${path}`;
+}
+
 export interface StoredSeat {
   code: string;
   playerId: string;
@@ -89,7 +95,7 @@ let socketInstance: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socketInstance) {
-    socketInstance = io({
+    socketInstance = io(SERVER_URL || undefined, {
       transports: ['websocket', 'polling'],
       autoConnect: false,
     });

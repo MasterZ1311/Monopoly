@@ -9,6 +9,7 @@ interface Token3DProps {
   player: Player;
   targetX: number;
   targetZ: number;
+  hopDurationSec?: number;
   isCurrentTurn: boolean;
 }
 
@@ -133,6 +134,54 @@ function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string 
           </mesh>
         </group>
       );
+    case 'ROCKET':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.14, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.1, 0.22, 16]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0, 0.29, 0]} castShadow>
+            <coneGeometry args={[0.07, 0.1, 16]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
+    case 'DIAMOND':
+      return (
+        <group position={[0, 0.18, 0]}>
+          <mesh castShadow>
+            <octahedronGeometry args={[0.14, 0]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
+    case 'CROWN':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.09, 0]} castShadow>
+            <cylinderGeometry args={[0.14, 0.11, 0.12, 8]} />
+            {accentMat}
+          </mesh>
+          <mesh position={[0, 0.18, 0]} castShadow>
+            <sphereGeometry args={[0.05, 12, 12]} />
+            {silverMat}
+          </mesh>
+        </group>
+      );
+    case 'TRAIN_ENGINE':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.09, 0]} castShadow>
+            <boxGeometry args={[0.26, 0.12, 0.14]} />
+            {accentMat}
+          </mesh>
+          <mesh position={[0.08, 0.19, 0]} castShadow>
+            <cylinderGeometry args={[0.04, 0.04, 0.09, 12]} />
+            {silverMat}
+          </mesh>
+        </group>
+      );
     case 'CAT':
     default:
       return (
@@ -150,7 +199,7 @@ function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string 
   }
 }
 
-export function Token3D({ player, targetX, targetZ, isCurrentTurn }: Token3DProps) {
+export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCurrentTurn }: Token3DProps) {
   const groupRef = useRef<THREE.Group>(null);
   const posRef = useRef({ x: targetX, z: targetZ, initialized: false });
   const hopRef = useRef({
@@ -160,7 +209,7 @@ export function Token3D({ player, targetX, targetZ, isCurrentTurn }: Token3DProp
     toX: targetX,
     toZ: targetZ,
     elapsed: 0,
-    duration: 0.14,
+    duration: hopDurationSec,
   });
 
   const prevCashRef = useRef(player.cash);
@@ -198,10 +247,10 @@ export function Token3D({ player, targetX, targetZ, isCurrentTurn }: Token3DProp
         toX: targetX,
         toZ: targetZ,
         elapsed: 0,
-        duration: 0.135,
+        duration: hopDurationSec,
       };
     }
-  }, [targetX, targetZ]);
+  }, [targetX, targetZ, hopDurationSec]);
 
   useFrame((state, delta) => {
     const grp = groupRef.current;
@@ -210,19 +259,22 @@ export function Token3D({ player, targetX, targetZ, isCurrentTurn }: Token3DProp
     const hop = hopRef.current;
     if (hop.active) {
       hop.elapsed += Math.min(delta, 0.05);
-      const t = Math.min(hop.elapsed / hop.duration, 1);
+      const rawT = Math.min(hop.elapsed / hop.duration, 1);
+      // Smoothstep (slow -> fast -> slow) within each hop
+      const t = rawT * rawT * (3 - 2 * rawT);
       const x = THREE.MathUtils.lerp(hop.fromX, hop.toX, t);
       const z = THREE.MathUtils.lerp(hop.fromZ, hop.toZ, t);
-      const arcY = Math.sin(t * Math.PI) * 0.55;
-      const scaleY = t > 0.85 ? 0.9 + (t - 0.85) * 0.66 : 1 + Math.sin(t * Math.PI) * 0.1;
+      const arcY = Math.sin(rawT * Math.PI) * 0.72;
+      const scaleY = rawT > 0.85 ? 0.86 + (rawT - 0.85) * 0.93 : 1 + Math.sin(rawT * Math.PI) * 0.14;
+      const scaleXZ = rawT > 0.85 ? 1.08 - (rawT - 0.85) * 0.53 : 1;
 
       grp.position.set(x, BOARD_TOP_Y + arcY, z);
-      grp.scale.set(1, scaleY, 1);
+      grp.scale.set(scaleXZ, scaleY, scaleXZ);
 
       posRef.current.x = x;
       posRef.current.z = z;
 
-      if (t >= 1) {
+      if (rawT >= 1) {
         hop.active = false;
         grp.position.set(hop.toX, BOARD_TOP_Y, hop.toZ);
         grp.scale.set(1, 1, 1);

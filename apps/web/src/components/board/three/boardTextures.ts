@@ -169,14 +169,14 @@ export function getSpaceTexture(space: BoardSpace, tileHex = '#DCEAD7'): THREE.C
       ctx.fillText('$', w / 2, 260);
     }
 
-    // Space Name
-    ctx.fillStyle = '#0F172A';
-    ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+    // Space Name (high-contrast bold typography for 3D readability)
+    ctx.fillStyle = '#020617';
+    ctx.font = '900 38px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    const lines = wrapText(ctx, space.name.toUpperCase(), w - 34);
+    const lines = wrapText(ctx, space.name.toUpperCase(), w - 24);
     const startY = space.type === 'PROPERTY' ? 168 : 148;
     lines.forEach((line, idx) => {
-      ctx.fillText(line, w / 2, startY + idx * 36);
+      ctx.fillText(line, w / 2, startY + idx * 42);
     });
 
     // Price or Tax Amount
@@ -188,9 +188,9 @@ export function getSpaceTexture(space: BoardSpace, tileHex = '#DCEAD7'): THREE.C
           : null;
 
     if (priceLabel) {
-      ctx.fillStyle = '#0F172A';
-      ctx.font = '900 34px system-ui, sans-serif';
-      ctx.fillText(priceLabel, w / 2, h - 42);
+      ctx.fillStyle = '#020617';
+      ctx.font = '900 42px system-ui, sans-serif';
+      ctx.fillText(priceLabel, w / 2, h - 38);
     }
   }
 

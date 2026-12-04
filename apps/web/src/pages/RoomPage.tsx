@@ -3,11 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Eye, Loader2, Users } from 'lucide-react';
 import { TOKEN_IDS, type TokenId } from '@monopoly/shared';
 import { useRoomStore } from '../store/roomStore';
-import { loadLastNickname } from '../services/socketClient';
+import { apiUrl, loadLastNickname } from '../services/socketClient';
 import { TokenPicker } from '../components/TokenPicker';
 import { RoomEdgeCaseView } from '../components/RoomEdgeCaseView';
 import { LobbyView } from './LobbyView';
 import { GameTableView } from './GameTableView';
+import { MegaGameTableView } from './MegaGameTableView';
+import { isMegaRoom } from '../utils/megaTypes';
 
 export function RoomPage() {
   const { code = '' } = useParams<{ code: string }>();
@@ -49,7 +51,7 @@ export function RoomPage() {
       setMode('READY');
     } else if (result === 'NEEDS_JOIN') {
       try {
-        const resp = await fetch(`/api/rooms/${normalizedCode}`);
+        const resp = await fetch(apiUrl(`/api/rooms/${normalizedCode}`));
         if (resp.ok) {
           const info = (await resp.json()) as {
             availableTokens: TokenId[];
@@ -132,6 +134,9 @@ export function RoomPage() {
           onRemovePlayer={(targetPlayerId) =>
             void sendLobbyIntent('lobby:remove_player', { targetPlayerId })
           }
+          onAssignTeam={(playerId, teamId) =>
+            void sendLobbyIntent('lobby:assign_team', { playerId, teamId })
+          }
           onToggleLock={(locked) => void sendLobbyIntent('lobby:toggle_lock', { locked })}
           onRandomizeSeats={() => void sendLobbyIntent('lobby:randomize_seats', {})}
           onRegenerateCode={() => void sendLobbyIntent('lobby:regenerate_code', {})}
@@ -142,7 +147,7 @@ export function RoomPage() {
         />
       );
     }
-    return <GameTableView room={room} />;
+    return isMegaRoom(room) ? <MegaGameTableView room={room} /> : <GameTableView room={room} />;
   }
 
   if (roomEdgeState !== 'NONE') {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { Html, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import {
@@ -27,6 +27,7 @@ export type CameraPreset = 'ISOMETRIC' | 'TOP_DOWN';
 interface Board3DSceneProps {
   room: PublicRoomView;
   displayPositions: Record<string, number>;
+  hopDurations: Record<string, number>;
   lastRollId: string | null;
   selectedSpaceIndex: SpaceIndex | null;
   pulseSpaceIndex: SpaceIndex | null;
@@ -153,6 +154,21 @@ function SpaceMesh({
         />
         <meshBasicMaterial color="#10B981" transparent opacity={0.9} />
       </mesh>
+
+      {/* Camera-facing readable Place Name badge on hover, select, or landing */}
+      {(hovered || isSelected || isPulsing) && (
+        <Html position={[0, 0.55, 0]} center distanceFactor={11} zIndexRange={[30, 0]}>
+          <div className="pointer-events-none whitespace-nowrap rounded-lg border border-slate-700/90 bg-slate-950/95 px-2.5 py-1 text-[11px] font-bold text-white shadow-xl backdrop-blur-xs">
+            <span>{space.name}</span>
+            {(space.type === 'PROPERTY' || space.type === 'RAILROAD' || space.type === 'UTILITY') && (
+              <span className="ml-1.5 text-emerald-400">${space.price}</span>
+            )}
+            {space.type === 'TAX' && (
+              <span className="ml-1.5 text-rose-400">-${space.amount}</span>
+            )}
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -242,6 +258,7 @@ function CameraRig({
 export function Board3DScene({
   room,
   displayPositions,
+  hopDurations,
   lastRollId,
   selectedSpaceIndex,
   pulseSpaceIndex,
@@ -377,6 +394,7 @@ export function Board3DScene({
           player={player}
           targetX={x}
           targetZ={z}
+          hopDurationSec={hopDurations[player.id]}
           isCurrentTurn={game?.currentPlayerId === player.id}
         />
       ))}

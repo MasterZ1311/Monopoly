@@ -1,4 +1,4 @@
-import type { ColorGroup, TokenId } from '@monopoly/shared';
+import type { ColorGroup, MegaColorGroup, TokenId } from '@monopoly/shared';
 
 export interface TokenMeta {
   id: TokenId;
@@ -16,6 +16,10 @@ export const TOKEN_META: Record<TokenId, TokenMeta> = {
   BOOT: { id: 'BOOT', label: 'Boot', emoji: '🥾', defaultColor: '#10B981' },
   WHEELBARROW: { id: 'WHEELBARROW', label: 'Wheelbarrow', emoji: '🛒', defaultColor: '#EC4899' },
   CAT: { id: 'CAT', label: 'Cat', emoji: '🐈', defaultColor: '#F97316' },
+  ROCKET: { id: 'ROCKET', label: 'Rocket', emoji: '🚀', defaultColor: '#6366F1' },
+  DIAMOND: { id: 'DIAMOND', label: 'Diamond', emoji: '💎', defaultColor: '#14B8A6' },
+  CROWN: { id: 'CROWN', label: 'Crown', emoji: '👑', defaultColor: '#EAB308' },
+  TRAIN_ENGINE: { id: 'TRAIN_ENGINE', label: 'Locomotive', emoji: '🚂', defaultColor: '#F43F5E' },
 };
 
 export const COLOR_GROUP_STYLE: Record<ColorGroup, { hex: string; textHex: string; short: string; label: string }> = {
@@ -27,6 +31,25 @@ export const COLOR_GROUP_STYLE: Record<ColorGroup, { hex: string; textHex: strin
   YELLOW: { hex: '#FACC15', textHex: '#0F172A', short: 'YLW', label: 'Yellow' },
   GREEN: { hex: '#16A34A', textHex: '#FFFFFF', short: 'GRN', label: 'Green' },
   DARK_BLUE: { hex: '#1D4ED8', textHex: '#FFFFFF', short: 'DBL', label: 'Dark Blue' },
+};
+
+export const MEGA_COLOR_GROUP_STYLE: Record<
+  MegaColorGroup,
+  { hex: string; textHex: string; short: string; label: string; ring: 'OUTER' | 'INNER' }
+> = {
+  OUTER_LATAM: { hex: '#92400E', textHex: '#FFFFFF', short: 'LAT', label: 'LatAm', ring: 'OUTER' },
+  OUTER_AFRICA: { hex: '#0EA5E9', textHex: '#0F172A', short: 'AFR', label: 'Africa', ring: 'OUTER' },
+  OUTER_SOUTH_ASIA: { hex: '#EC4899', textHex: '#FFFFFF', short: 'SAS', label: 'South Asia', ring: 'OUTER' },
+  OUTER_EURASIA: { hex: '#F97316', textHex: '#FFFFFF', short: 'EUR', label: 'Eurasia', ring: 'OUTER' },
+  OUTER_EAST_ASIA: { hex: '#EF4444', textHex: '#FFFFFF', short: 'EAS', label: 'East Asia', ring: 'OUTER' },
+  OUTER_EUROPE: { hex: '#FACC15', textHex: '#0F172A', short: 'EUP', label: 'Europe', ring: 'OUTER' },
+  OUTER_AMERICAS: { hex: '#16A34A', textHex: '#FFFFFF', short: 'AME', label: 'Americas', ring: 'OUTER' },
+  OUTER_PACIFIC: { hex: '#2563EB', textHex: '#FFFFFF', short: 'PAC', label: 'Pacific', ring: 'OUTER' },
+  INNER_GULF: { hex: '#D97706', textHex: '#FFFFFF', short: 'GLF', label: 'VIP Gulf', ring: 'INNER' },
+  INNER_ALPINE: { hex: '#06B6D4', textHex: '#0F172A', short: 'ALP', label: 'VIP Alpine', ring: 'INNER' },
+  INNER_TIGER: { hex: '#E11D48', textHex: '#FFFFFF', short: 'TGR', label: 'VIP Tiger', ring: 'INNER' },
+  INNER_SILICON: { hex: '#7C3AED', textHex: '#FFFFFF', short: 'SIL', label: 'VIP Silicon', ring: 'INNER' },
+  INNER_SOVEREIGN: { hex: '#F59E0B', textHex: '#0F172A', short: 'SOV', label: 'VIP Sovereign', ring: 'INNER' },
 };
 
 /**

@@ -16,6 +16,7 @@ interface LobbyViewProps {
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
   onAddBot: (difficulty: 'EASY' | 'BALANCED') => void;
   onRemovePlayer: (targetPlayerId: string) => void;
+  onAssignTeam: (playerId: string, teamId: string | null) => void;
   onToggleLock: (locked: boolean) => void;
   onRandomizeSeats: () => void;
   onRegenerateCode: () => void;
@@ -32,6 +33,7 @@ export function LobbyView({
   onUpdateSettings,
   onAddBot,
   onRemovePlayer,
+  onAssignTeam,
   onToggleLock,
   onRandomizeSeats,
   onRegenerateCode,
@@ -61,6 +63,11 @@ export function LobbyView({
               Leave
             </button>
             <h1 className="text-base font-bold text-white">Game Lobby</h1>
+            {room.settings.mode === 'MEGA' && (
+              <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                Mega · 81 Spaces · 3 Dice
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-400">
@@ -166,6 +173,23 @@ export function LobbyView({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
+                        {room.settings.mode === 'MEGA' && (
+                          <select
+                            disabled={!isHost && !isYou}
+                            value={(player as { teamId?: string | null }).teamId ?? ''}
+                            onChange={(e) =>
+                              onAssignTeam(player.id, e.target.value ? e.target.value : null)
+                            }
+                            title="Assign Team"
+                            className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 disabled:opacity-60"
+                          >
+                            <option value="">Solo</option>
+                            <option value="T1">Team 1</option>
+                            <option value="T2">Team 2</option>
+                            <option value="T3">Team 3</option>
+                            <option value="T4">Team 4</option>
+                          </select>
+                        )}
                         {player.ready || player.isHost || player.isBot ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
                             <CheckCircle2 className="h-3.5 w-3.5" />

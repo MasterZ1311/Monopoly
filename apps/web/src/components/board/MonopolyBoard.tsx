@@ -43,6 +43,7 @@ export function MonopolyBoard({
 }: MonopolyBoardProps) {
   const game = room.game;
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
+  const [hopDurations, setHopDurations] = useState<Record<string, number>>({});
   const [pulseSpaceIndex, setPulseSpaceIndex] = useState<SpaceIndex | null>(null);
   const [viewMode, setViewMode] = useState<'3D' | '2D'>('3D');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('ISOMETRIC');
@@ -54,6 +55,8 @@ export function MonopolyBoard({
   const pulseTimerRef = useRef<number | null>(null);
   const isAnimatingMoveRef = useRef(false);
   const lastProcessedDiceId = useRef<string | null>(null);
+  const playersRef = useRef(room.players);
+  playersRef.current = room.players;
 
   // Sync baseline positions when game state updates
   useEffect(() => {
@@ -67,13 +70,13 @@ export function MonopolyBoard({
     });
   }, [room.players, game]);
 
-  // Sequenced animation: wait for 3D dice to land (~760ms), then hop coin space-by-space (155ms/hop)
+  // Sequenced animation: wait for 3D dice to land (~760ms), then slow -> fast -> slow hop
   useEffect(() => {
     if (!lastDiceEvent || lastDiceEvent.id === lastProcessedDiceId.current) return;
     lastProcessedDiceId.current = lastDiceEvent.id;
 
     if (animTimerRef.current) {
-      window.clearInterval(animTimerRef.current);
+      window.clearTimeout(animTimerRef.current);
       animTimerRef.current = null;
     }
     if (diceDelayTimerRef.current) {
@@ -86,7 +89,7 @@ export function MonopolyBoard({
     }
 
     const { playerId, fromPos, toPos } = lastDiceEvent;
-    const player = room.players.find((p) => p.id === playerId);
+    const player = playersRef.current.find((p) => p.id === playerId);
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,26 +115,40 @@ export function MonopolyBoard({
     setDisplayPositions((prev) => ({ ...prev, [playerId]: fromPos }));
 
     const diceWaitMs = viewMode === '3D' && !prefersReduced ? 760 : 0;
-    const hopMs = prefersReduced ? 40 : 155;
+
+    // Bell-curve step durations: slow -> fast -> slow (each space gets a distinct jump)
+    const getStepMs = (stepIdx: number) => {
+      if (prefersReduced) return 40;
+      if (steps === 1) return 240;
+      const u = (stepIdx - 0.5) / steps; // 0..1
+      const midSpeed = Math.sin(u * Math.PI); // 0 at ends, 1 in middle
+      return Math.round(280 - 155 * midSpeed); // ~270ms -> ~125ms -> ~270ms
+    };
+
+    let currentStep = 0;
+    const scheduleNextHop = () => {
+      currentStep += 1;
+      const stepMs = getStepMs(currentStep);
+      const nextPos = (fromPos + currentStep) % 40;
+
+      setHopDurations((prev) => ({ ...prev, [playerId]: Math.max(0.08, (stepMs * 0.85) / 1000) }));
+      sfx.playHop();
+      setDisplayPositions((prev) => ({ ...prev, [playerId]: nextPos }));
+      setPulseSpaceIndex(nextPos);
+
+      if (currentStep >= steps) {
+        animTimerRef.current = null;
+        isAnimatingMoveRef.current = false;
+        pulseTimerRef.current = window.setTimeout(() => setPulseSpaceIndex(null), 500);
+        return;
+      }
+
+      animTimerRef.current = window.setTimeout(scheduleNextHop, stepMs);
+    };
 
     diceDelayTimerRef.current = window.setTimeout(() => {
-      let currentStep = 0;
-      animTimerRef.current = window.setInterval(() => {
-        currentStep += 1;
-        const nextPos = (fromPos + currentStep) % 40;
-        sfx.playHop();
-        setDisplayPositions((prev) => ({ ...prev, [playerId]: nextPos }));
-        setPulseSpaceIndex(nextPos);
-
-        if (currentStep >= steps) {
-          if (animTimerRef.current) {
-            window.clearInterval(animTimerRef.current);
-            animTimerRef.current = null;
-          }
-          isAnimatingMoveRef.current = false;
-          pulseTimerRef.current = window.setTimeout(() => setPulseSpaceIndex(null), 450);
-        }
-      }, hopMs);
+      diceDelayTimerRef.current = null;
+      scheduleNextHop();
     }, diceWaitMs);
 
     return () => {
@@ -140,12 +157,12 @@ export function MonopolyBoard({
         diceDelayTimerRef.current = null;
       }
       if (animTimerRef.current) {
-        window.clearInterval(animTimerRef.current);
+        window.clearTimeout(animTimerRef.current);
         animTimerRef.current = null;
       }
       isAnimatingMoveRef.current = false;
     };
-  }, [lastDiceEvent, room.players, viewMode]);
+  }, [lastDiceEvent, viewMode]);
 
   // Keep positions synced for non-dice moves (cards, jail, etc.) when no hop animation is running
   useEffect(() => {
@@ -224,6 +241,7 @@ export function MonopolyBoard({
         <Board3DScene
           room={room}
           displayPositions={displayPositions}
+          hopDurations={hopDurations}
           lastRollId={lastDiceEvent?.id ?? null}
           selectedSpaceIndex={selectedSpaceIndex}
           pulseSpaceIndex={pulseSpaceIndex}
