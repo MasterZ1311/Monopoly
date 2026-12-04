@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Dices, Globe, Lock, PlusCircle, RefreshCw, RotateCcw, Sparkles, Users } from 'lucide-react';
-import type { PublicRoomSummary, RoomSettings, TokenId } from '@monopoly/shared';
+import type { GameMode, PublicRoomSummary, RoomSettings, TokenId } from '@monopoly/shared';
 import { TokenPicker } from '../components/TokenPicker';
+import { InstallAppButton } from '../components/InstallAppButton';
+import { GameRulesSection } from '../components/home/GameRulesSection';
 import {
+  apiUrl,
   getRecentSeats,
   loadLastNickname,
   saveLastNickname,
@@ -18,6 +21,7 @@ export function HomePage() {
   const [tab, setTab] = useState<'create' | 'join' | 'public'>('create');
   const [nickname, setNickname] = useState(() => loadLastNickname() || 'Player 1');
   const [token, setToken] = useState<TokenId>('TOP_HAT');
+  const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
   const [preset, setPreset] = useState<RulePreset>('OFFICIAL');
   const [roomPassword, setRoomPassword] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(false);
@@ -30,7 +34,7 @@ export function HomePage() {
   const fetchPublicRooms = useCallback(async () => {
     setLoadingPublic(true);
     try {
-      const resp = await fetch('/api/rooms');
+      const resp = await fetch(apiUrl('/api/rooms'));
       if (resp.ok) {
         const data = (await resp.json()) as { rooms: PublicRoomSummary[] };
         setPublicRooms(data.rooms ?? []);
@@ -62,18 +66,29 @@ export function HomePage() {
     setError(null);
 
     const settings: Partial<RoomSettings> =
-      preset === 'FAST'
+      gameMode === 'MEGA'
         ? {
+            mode: 'MEGA',
+            maxPlayers: 12,
             isPrivate: !isPublicRoom,
-            startingCash: 2000,
+            startingCash: preset === 'FAST' ? 25000 : 10000,
             freeParkingPot: true,
             doubleGoOnExactLanding: true,
-            turnTimerSeconds: 45,
+            turnTimerSeconds: preset === 'FAST' ? 45 : 60,
           }
-        : { isPrivate: !isPublicRoom };
+        : preset === 'FAST'
+          ? {
+              mode: 'CLASSIC',
+              isPrivate: !isPublicRoom,
+              startingCash: 2000,
+              freeParkingPot: true,
+              doubleGoOnExactLanding: true,
+              turnTimerSeconds: 45,
+            }
+          : { mode: 'CLASSIC', isPrivate: !isPublicRoom };
 
     try {
-      const resp = await fetch('/api/rooms', {
+      const resp = await fetch(apiUrl('/api/rooms'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -119,7 +134,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0F172A] text-slate-100 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+    <div className="min-h-dvh bg-[#0F172A] text-slate-100 flex flex-col items-center justify-center px-4 py-8 sm:py-12 relative overflow-x-hidden">
       {/* Decorative tabletop glow */}
       <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-emerald-500/10 blur-3xl" />
 
@@ -237,6 +252,43 @@ export function HomePage() {
                   Choose Your Token
                 </label>
                 <TokenPicker selected={token} onSelect={setToken} />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Game Mode
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="mode-classic-btn"
+                    onClick={() => setGameMode('CLASSIC')}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                      gameMode === 'CLASSIC'
+                        ? 'border-emerald-400 bg-emerald-500/15 text-white'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="font-semibold">Classic Monopoly</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">8P · Square · 2 Dice</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="mode-mega-btn"
+                    onClick={() => setGameMode('MEGA')}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                      gameMode === 'MEGA'
+                        ? 'border-amber-400 bg-amber-500/15 text-white'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 font-semibold text-amber-300">
+                      <Sparkles className="h-3 w-3" />
+                      Mega Monopoly
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">12P · Heptagon+Pentagon · 3 Dice</div>
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -398,6 +450,12 @@ export function HomePage() {
             </div>
           )}
         </div>
+
+        <InstallAppButton />
+      </div>
+
+      <div className="w-full max-w-3xl mt-8 relative z-10">
+        <GameRulesSection activeMode={gameMode} />
       </div>
     </div>
   );

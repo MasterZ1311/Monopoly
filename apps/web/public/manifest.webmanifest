@@ -1,0 +1,18 @@
+{
+  "name": "Monopoly Online — Multiplayer Tabletop",
+  "short_name": "Monopoly",
+  "description": "Create a private tabletop room and play Monopoly with friends via a single link.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#10B981",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
