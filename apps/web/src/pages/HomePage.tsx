@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'framer-motion';
 import { ArrowRight, Dices, Globe, Lock, PlusCircle, RefreshCw, RotateCcw, Sparkles, Users } from 'lucide-react';
 import type { GameMode, PublicRoomSummary, RoomSettings, TokenId } from '@monopoly/shared';
 import { TokenPicker } from '../components/TokenPicker';
 import { InstallAppButton } from '../components/InstallAppButton';
 import { GameRulesSection } from '../components/home/GameRulesSection';
+import { SpotlightCard } from '../components/ux/SpotlightCard';
 import {
   apiUrl,
   getRecentSeats,
@@ -30,6 +39,41 @@ export function HomePage() {
   const [loadingPublic, setLoadingPublic] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pageRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const smoothX = useSpring(pointerX, { stiffness: 120, damping: 22, mass: 0.4 });
+  const smoothY = useSpring(pointerY, { stiffness: 120, damping: 22, mass: 0.4 });
+
+  // Multi-layer opposing scroll + pointer parallax transforms
+  const gridScrollY = useTransform(scrollYProgress, [0, 1], [0, 48]);
+  const emeraldScrollY = useTransform(scrollYProgress, [0, 1], [0, 110]);
+  const amberScrollY = useTransform(scrollYProgress, [0, 1], [0, -85]);
+  const chipLeftY = useTransform(scrollYProgress, [0, 1], [0, -60]);
+  const chipRightY = useTransform(scrollYProgress, [0, 1], [0, 75]);
+
+  const emeraldPtrX = useTransform(smoothX, [-1, 1], [-18, 18]);
+  const emeraldPtrY = useTransform(smoothY, [-1, 1], [-14, 14]);
+  const amberPtrX = useTransform(smoothX, [-1, 1], [22, -22]);
+  const amberPtrY = useTransform(smoothY, [-1, 1], [16, -16]);
+  const gridPtrX = useTransform(smoothX, [-1, 1], [8, -8]);
+  const gridPtrY = useTransform(smoothY, [-1, 1], [6, -6]);
+
+  const handleHeroPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion || e.pointerType === 'touch') return;
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    pointerX.set((e.clientX / w) * 2 - 1);
+    pointerY.set((e.clientY / h) * 2 - 1);
+  };
+
+  const handleHeroPointerLeave = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
 
   const fetchPublicRooms = useCallback(async () => {
     setLoadingPublic(true);
@@ -134,14 +178,63 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0F172A] text-slate-100 flex flex-col items-center justify-center px-4 py-8 sm:py-12 relative overflow-x-hidden">
-      {/* Decorative tabletop glow */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-emerald-500/10 blur-3xl" />
+    <div
+      ref={pageRef}
+      onPointerMove={handleHeroPointerMove}
+      onPointerLeave={handleHeroPointerLeave}
+      className="min-h-dvh bg-[#0F172A] text-slate-100 flex flex-col items-center justify-center px-4 py-8 sm:py-12 relative overflow-x-hidden"
+    >
+      {/* Far Parallax Layer: Subtle Tabletop Grid */}
+      <motion.div
+        aria-hidden="true"
+        style={
+          prefersReducedMotion
+            ? undefined
+            : { x: gridPtrX, y: gridScrollY, translateY: gridPtrY }
+        }
+        className="pointer-events-none fixed inset-0 opacity-25 [background-image:radial-gradient(rgba(148,163,184,0.22)_1px,transparent_1px)] [background-size:26px_26px]"
+      />
+
+      {/* Mid Parallax Layer: Emerald & Amber Tabletop Glows */}
+      <motion.div
+        aria-hidden="true"
+        style={
+          prefersReducedMotion
+            ? undefined
+            : { x: emeraldPtrX, y: emeraldScrollY, translateY: emeraldPtrY }
+        }
+        className="pointer-events-none fixed -top-40 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-emerald-500/12 blur-3xl"
+      />
+      <motion.div
+        aria-hidden="true"
+        style={
+          prefersReducedMotion
+            ? undefined
+            : { x: amberPtrX, y: amberScrollY, translateY: amberPtrY }
+        }
+        className="pointer-events-none fixed -bottom-36 right-[-4rem] h-[24rem] w-[24rem] rounded-full bg-amber-500/10 blur-3xl"
+      />
+
+      {/* Near Parallax Layer: Decorative Floating Token Chips (Desktop Only) */}
+      <motion.div
+        aria-hidden="true"
+        style={prefersReducedMotion ? undefined : { x: emeraldPtrX, y: chipLeftY }}
+        className="pointer-events-none hidden lg:flex fixed left-10 top-1/3 h-16 w-16 items-center justify-center rounded-2xl border border-emerald-400/20 bg-slate-900/50 text-2xl shadow-xl backdrop-blur-sm opacity-60 -rotate-12"
+      >
+        🎩
+      </motion.div>
+      <motion.div
+        aria-hidden="true"
+        style={prefersReducedMotion ? undefined : { x: amberPtrX, y: chipRightY }}
+        className="pointer-events-none hidden lg:flex fixed right-12 top-1/4 h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/20 bg-slate-900/50 text-2xl shadow-xl backdrop-blur-sm opacity-60 rotate-12"
+      >
+        🎲
+      </motion.div>
 
       <div className="w-full max-w-md space-y-5 relative z-10">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 shadow-lg">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 shadow-lg transition-transform duration-200 hover:scale-105 hover:-rotate-6">
             <Dices className="h-7 w-7" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">
@@ -154,7 +247,7 @@ export function HomePage() {
 
         {/* Recent Room Quick-Rejoin Banner */}
         {latestSeat && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+          <div className="card-hover flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 hover:border-amber-400/50">
             <div className="min-w-0">
               <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
                 Recent Active Room
@@ -167,7 +260,7 @@ export function HomePage() {
             <button
               type="button"
               onClick={() => navigate(`/room/${latestSeat.code}`)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+              className="btn-tactile inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Rejoin {latestSeat.code}
@@ -176,7 +269,11 @@ export function HomePage() {
         )}
 
         {/* Main Hero Card */}
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl backdrop-blur">
+        <SpotlightCard
+          tilt={false}
+          accent={gameMode === 'MEGA' ? 'amber' : 'emerald'}
+          className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl backdrop-blur hover:border-slate-700/90"
+        >
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950/70 p-1 mb-6">
             <button
               type="button"
@@ -263,10 +360,10 @@ export function HomePage() {
                     type="button"
                     data-testid="mode-classic-btn"
                     onClick={() => setGameMode('CLASSIC')}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
                       gameMode === 'CLASSIC'
-                        ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                        ? 'border-emerald-400 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/15'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     <div className="font-semibold">Classic Monopoly</div>
@@ -276,10 +373,10 @@ export function HomePage() {
                     type="button"
                     data-testid="mode-mega-btn"
                     onClick={() => setGameMode('MEGA')}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
                       gameMode === 'MEGA'
-                        ? 'border-amber-400 bg-amber-500/15 text-white'
-                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                        ? 'border-amber-400 bg-amber-500/15 text-white shadow-sm shadow-amber-500/15'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     <div className="flex items-center gap-1 font-semibold text-amber-300">
@@ -299,10 +396,10 @@ export function HomePage() {
                   <button
                     type="button"
                     onClick={() => setPreset('OFFICIAL')}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
                       preset === 'OFFICIAL'
                         ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     <div className="font-semibold">Official Rules</div>
@@ -311,10 +408,10 @@ export function HomePage() {
                   <button
                     type="button"
                     onClick={() => setPreset('FAST')}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
                       preset === 'FAST'
                         ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                        : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     <div className="flex items-center gap-1 font-semibold">
@@ -359,10 +456,10 @@ export function HomePage() {
                 type="submit"
                 disabled={loading}
                 data-testid="create-room-btn"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-50"
+                className="group btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 disabled:opacity-50"
               >
                 {loading ? 'Creating Room...' : 'Create & Get Share Link'}
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </form>
           ) : (
@@ -387,10 +484,10 @@ export function HomePage() {
               <button
                 type="submit"
                 data-testid="join-room-btn"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+                className="group btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400"
               >
                 Join Room
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
             </form>
           )}
@@ -421,7 +518,7 @@ export function HomePage() {
                   {publicRooms.map((r) => (
                     <div
                       key={r.code}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5"
+                      className="card-hover flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 hover:border-slate-700"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -439,7 +536,7 @@ export function HomePage() {
                         type="button"
                         disabled={r.locked || r.playerCount >= r.maxPlayers}
                         onClick={() => navigate(`/room/${r.code}`)}
-                        className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+                        className="btn-tactile shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
                       >
                         {r.locked ? 'Locked' : r.playerCount >= r.maxPlayers ? 'Full' : 'Join'}
                       </button>
@@ -449,7 +546,7 @@ export function HomePage() {
               )}
             </div>
           )}
-        </div>
+        </SpotlightCard>
 
         <InstallAppButton />
       </div>

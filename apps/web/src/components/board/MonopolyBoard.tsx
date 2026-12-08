@@ -3,6 +3,7 @@ import { BOARD_SPACES, type PublicRoomView, type SpaceIndex } from '@monopoly/sh
 import { Box, Eye, Focus, Grid2x2, RotateCcw } from 'lucide-react';
 import { BoardSpaceTile } from './BoardSpaceTile';
 import { CenterHub } from './CenterHub';
+import { SpaceHoverCard } from './SpaceHoverCard';
 import { Board3DScene, type CameraPreset } from './three/Board3DScene';
 import type { DiceRollEvent } from '../../store/roomStore';
 import { sfx } from '../../utils/sfx';
@@ -45,6 +46,7 @@ export function MonopolyBoard({
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
   const [hopDurations, setHopDurations] = useState<Record<string, number>>({});
   const [pulseSpaceIndex, setPulseSpaceIndex] = useState<SpaceIndex | null>(null);
+  const [hoveredSpaceIndex, setHoveredSpaceIndex] = useState<SpaceIndex | null>(null);
   const [viewMode, setViewMode] = useState<'3D' | '2D'>('3D');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('ISOMETRIC');
   const [followActive, setFollowActive] = useState(false);
@@ -249,8 +251,26 @@ export function MonopolyBoard({
           followActive={followActive}
           cameraVersion={cameraVersion}
           onSelectSpace={onSelectSpace}
+          onHoverSpace={setHoveredSpaceIndex}
         />
       </WebGLErrorBoundary>
+
+      {/* Hovered Place Details Card */}
+      {hoveredSpaceIndex !== null && (
+        <div className="pointer-events-none absolute left-2.5 top-14 z-30">
+          <SpaceHoverCard
+            mode="CLASSIC"
+            spaceIndex={hoveredSpaceIndex}
+            propState={game?.properties[hoveredSpaceIndex]}
+            owner={
+              game?.properties[hoveredSpaceIndex]?.ownerId
+                ? room.players.find((p) => p.id === game.properties[hoveredSpaceIndex]?.ownerId)
+                : undefined
+            }
+            freeParkingPot={game?.freeParkingPot ?? 0}
+          />
+        </div>
+      )}
 
       {/* Top-Left Camera & View Controls */}
       <div className="absolute left-2.5 top-2.5 z-20 flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">

@@ -9,6 +9,8 @@ interface Token3DProps {
   player: Player;
   targetX: number;
   targetZ: number;
+  baseY?: number;
+  scaleFactor?: number;
   hopDurationSec?: number;
   isCurrentTurn: boolean;
 }
@@ -199,7 +201,15 @@ function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string 
   }
 }
 
-export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCurrentTurn }: Token3DProps) {
+export function Token3D({
+  player,
+  targetX,
+  targetZ,
+  baseY = BOARD_TOP_Y,
+  scaleFactor = 1,
+  hopDurationSec = 0.14,
+  isCurrentTurn,
+}: Token3DProps) {
   const groupRef = useRef<THREE.Group>(null);
   const posRef = useRef({ x: targetX, z: targetZ, initialized: false });
   const hopRef = useRef({
@@ -232,7 +242,7 @@ export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCur
     if (!posRef.current.initialized) {
       posRef.current = { x: targetX, z: targetZ, initialized: true };
       if (groupRef.current) {
-        groupRef.current.position.set(targetX, BOARD_TOP_Y, targetZ);
+        groupRef.current.position.set(targetX, baseY, targetZ);
       }
       return;
     }
@@ -250,7 +260,7 @@ export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCur
         duration: hopDurationSec,
       };
     }
-  }, [targetX, targetZ, hopDurationSec]);
+  }, [targetX, targetZ, baseY, hopDurationSec]);
 
   useFrame((state, delta) => {
     const grp = groupRef.current;
@@ -264,11 +274,11 @@ export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCur
       const t = rawT * rawT * (3 - 2 * rawT);
       const x = THREE.MathUtils.lerp(hop.fromX, hop.toX, t);
       const z = THREE.MathUtils.lerp(hop.fromZ, hop.toZ, t);
-      const arcY = Math.sin(rawT * Math.PI) * 0.72;
-      const scaleY = rawT > 0.85 ? 0.86 + (rawT - 0.85) * 0.93 : 1 + Math.sin(rawT * Math.PI) * 0.14;
-      const scaleXZ = rawT > 0.85 ? 1.08 - (rawT - 0.85) * 0.53 : 1;
+      const arcY = Math.sin(rawT * Math.PI) * 0.72 * scaleFactor;
+      const scaleY = (rawT > 0.85 ? 0.86 + (rawT - 0.85) * 0.93 : 1 + Math.sin(rawT * Math.PI) * 0.14) * scaleFactor;
+      const scaleXZ = (rawT > 0.85 ? 1.08 - (rawT - 0.85) * 0.53 : 1) * scaleFactor;
 
-      grp.position.set(x, BOARD_TOP_Y + arcY, z);
+      grp.position.set(x, baseY + arcY, z);
       grp.scale.set(scaleXZ, scaleY, scaleXZ);
 
       posRef.current.x = x;
@@ -276,20 +286,24 @@ export function Token3D({ player, targetX, targetZ, hopDurationSec = 0.14, isCur
 
       if (rawT >= 1) {
         hop.active = false;
-        grp.position.set(hop.toX, BOARD_TOP_Y, hop.toZ);
-        grp.scale.set(1, 1, 1);
+        grp.position.set(hop.toX, baseY, hop.toZ);
+        grp.scale.setScalar(scaleFactor);
         posRef.current.x = hop.toX;
         posRef.current.z = hop.toZ;
       }
-    } else if (isCurrentTurn) {
-      // Subtle idle bob for active player's piece
-      const pulse = Math.sin(state.clock.elapsedTime * 3.5) * 0.03;
-      grp.position.set(posRef.current.x, BOARD_TOP_Y + Math.max(0, pulse), posRef.current.z);
+    } else {
+      grp.scale.setScalar(scaleFactor);
+      if (isCurrentTurn) {
+        const pulse = Math.sin(state.clock.elapsedTime * 3.5) * 0.03 * scaleFactor;
+        grp.position.set(posRef.current.x, baseY + Math.max(0, pulse), posRef.current.z);
+      } else {
+        grp.position.set(posRef.current.x, baseY, posRef.current.z);
+      }
     }
   });
 
   return (
-    <group ref={groupRef} position={[targetX, BOARD_TOP_Y, targetZ]}>
+    <group ref={groupRef} position={[targetX, baseY, targetZ]} scale={scaleFactor}>
       {/* Coin-shaped metallic base */}
       <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.21, 0.23, 0.08, 24]} />

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { Check, Copy, Eye, Home, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Check, Copy, Eye, Home, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { REACTION_EMOJIS, type PublicRoomView, type TradeBundle } from '@monopoly/shared';
 import { useRoomStore } from '../store/roomStore';
 import { MonopolyBoard } from '../components/board/MonopolyBoard';
@@ -51,10 +51,58 @@ export function GameTableView({ room }: GameTableViewProps) {
 
   const [copied, setCopied] = useState(false);
   const [mobileTab, setMobileTab] = useState<'players' | 'activity'>('players');
+  const [focusBoard, setFocusBoard] = useState(false);
 
   const game = room.game;
+  const youPlayer = room.players.find((p) => p.id === youPlayerId) ?? null;
+  const isHost = youPlayer?.isHost ?? false;
+  const isMyTurn = Boolean(game && youPlayer && game.currentPlayerId === youPlayer.id);
+  const hasBlockingModal = Boolean(
+    game?.auction || game?.debt || drawnCardModal || tradeModalOpen || propertyDrawerOpen || gameOverSummary,
+  );
+
+  // Keyboard flow shortcuts: F toggles Focus Board, Space rolls, Enter ends turn
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const isFormEl = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable),
+      );
+      if (isFormEl) return;
+
+      if (e.key === 'f' || e.key === 'F') {
+        if (!hasBlockingModal) setFocusBoard((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape' && focusBoard && !hasBlockingModal) {
+        setFocusBoard(false);
+        return;
+      }
+
+      if (target?.tagName === 'BUTTON' || hasBlockingModal || !game || !isMyTurn) return;
+
+      if (
+        e.key === ' ' &&
+        (game.phase === 'PRE_ROLL' || game.phase === 'AWAITING_UTILITY_ROLL')
+      ) {
+        e.preventDefault();
+        void sendIntent('game:roll_dice');
+      } else if (e.key === 'Enter' && game.phase === 'TURN_END_READY') {
+        e.preventDefault();
+        void sendIntent('turn:end');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusBoard, game, hasBlockingModal, isMyTurn, sendIntent]);
+
   if (!game) return null;
-  const isHost = room.players.find((p) => p.id === youPlayerId)?.isHost ?? false;
 
   const shareUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/room/${room.code}` : `/room/${room.code}`;
@@ -150,6 +198,21 @@ export function GameTableView({ room }: GameTableViewProps) {
 
           <button
             type="button"
+            onClick={() => setFocusBoard((v) => !v)}
+            aria-pressed={focusBoard}
+            title={focusBoard ? 'Show Sidebars (F)' : 'Focus Board (F)'}
+            className={`btn-tactile hidden lg:inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 ${
+              focusBoard
+                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {focusBoard ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span>{focusBoard ? 'Exit Focus' : 'Focus'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={toggleMute}
             title={muted ? 'Unmute Sound' : 'Mute Sound'}
             className="btn-tactile rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"
@@ -160,21 +223,27 @@ export function GameTableView({ room }: GameTableViewProps) {
       </header>
 
       {/* Main 3-Column Tabletop */}
-      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[260px_1fr_320px] gap-3 p-2.5 sm:p-3">
+      <main
+        className={`flex-1 min-h-0 flex flex-col lg:grid gap-3 p-2.5 sm:p-3 ${
+          focusBoard ? 'lg:grid-cols-1' : 'lg:grid-cols-[260px_1fr_320px]'
+        }`}
+      >
         {/* Left: Players Rail (Desktop) */}
-        <aside className="hidden lg:block overflow-y-auto thin-scrollbar pr-1">
-          <PlayersRail
-            game={game}
-            players={room.players}
-            youPlayerId={youPlayerId}
-            isHost={isHost}
-            onGiftTime={giftTime}
-            onOpenTradeWith={(targetId) => openTradeModal(targetId)}
-            onKickAfkPlayer={(targetPlayerId, mode) =>
-              void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
-            }
-          />
-        </aside>
+        {!focusBoard && (
+          <aside className="hidden lg:block overflow-y-auto thin-scrollbar pr-1">
+            <PlayersRail
+              game={game}
+              players={room.players}
+              youPlayerId={youPlayerId}
+              isHost={isHost}
+              onGiftTime={giftTime}
+              onOpenTradeWith={(targetId) => openTradeModal(targetId)}
+              onKickAfkPlayer={(targetPlayerId, mode) =>
+                void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
+              }
+            />
+          </aside>
+        )}
 
         {/* Center: 11x11 Monopoly Board */}
         <section className="flex items-center justify-center min-h-0">
@@ -192,17 +261,19 @@ export function GameTableView({ room }: GameTableViewProps) {
         </section>
 
         {/* Right: Activity & Chat Sidebar (Desktop) */}
-        <aside className="hidden lg:block min-h-0">
-          <ActivityChatPanel
-            game={game}
-            players={room.players}
-            youPlayerId={youPlayerId}
-            chatMessages={chatMessages}
-            onSendChat={sendChat}
-            onOpenProperties={() => setPropertyDrawerOpen(true)}
-            onOpenTrade={() => openTradeModal(null)}
-          />
-        </aside>
+        {!focusBoard && (
+          <aside className="hidden lg:block min-h-0">
+            <ActivityChatPanel
+              game={game}
+              players={room.players}
+              youPlayerId={youPlayerId}
+              chatMessages={chatMessages}
+              onSendChat={sendChat}
+              onOpenProperties={() => setPropertyDrawerOpen(true)}
+              onOpenTrade={() => openTradeModal(null)}
+            />
+          </aside>
+        )}
 
         {/* Mobile/Tablet Segmented Tabs (< 1024px) */}
         <section className="lg:hidden space-y-2 pb-4">

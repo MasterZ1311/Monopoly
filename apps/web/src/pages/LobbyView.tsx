@@ -57,7 +57,7 @@ export function LobbyView({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
             >
               <LogOut className="h-3.5 w-3.5" />
               Leave
@@ -79,6 +79,47 @@ export function LobbyView({
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 space-y-5">
+        {/* Compact 3-Step Room Flow Bar */}
+        <ol
+          aria-label="Room setup steps"
+          className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 p-2 text-[11px]"
+        >
+          <li
+            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ${
+              you ? 'bg-emerald-500/10 text-emerald-300' : 'text-slate-400'
+            }`}
+          >
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 font-bold text-emerald-300">
+              1
+            </span>
+            <span className="truncate font-semibold">
+              <span className="hidden sm:inline">Token &amp; </span>Seats ({room.players.length}/{room.settings.maxPlayers})
+            </span>
+          </li>
+          <li className="flex items-center gap-2 rounded-lg bg-slate-800/50 px-2.5 py-1.5 text-slate-200">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-700 font-bold text-slate-200">
+              2
+            </span>
+            <span className="truncate font-semibold">
+              {room.settings.mode === 'MEGA' ? 'Mega Rules' : 'Classic Rules'}
+            </span>
+          </li>
+          <li
+            className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ${
+              room.players.length >= 2
+                ? 'bg-amber-500/15 text-amber-300'
+                : 'text-slate-500'
+            }`}
+          >
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 font-bold">
+              3
+            </span>
+            <span className="truncate font-semibold">
+              {room.players.length >= 2 ? 'Ready to Start' : 'Need 2+ Players'}
+            </span>
+          </li>
+        </ol>
+
         <ShareLinkBar code={room.code} onCopied={onCopyToast} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -94,7 +135,7 @@ export function LobbyView({
                     <button
                       type="button"
                       onClick={() => onToggleLock(!room.locked)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`btn-tactile inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors duration-150 ${
                         room.locked
                           ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
                           : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -106,7 +147,7 @@ export function LobbyView({
                     <button
                       type="button"
                       onClick={onRandomizeSeats}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700"
+                      className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700"
                     >
                       <Shuffle className="h-3 w-3" />
                       Shuffle Seats
@@ -114,7 +155,7 @@ export function LobbyView({
                     <button
                       type="button"
                       onClick={onRegenerateCode}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700"
+                      className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700"
                     >
                       <RefreshCw className="h-3 w-3" />
                       New Code
@@ -273,7 +314,7 @@ export function LobbyView({
               data-testid="start-game-btn"
               disabled={!canStart}
               onClick={onStartGame}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="btn-tactile inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition-colors duration-150 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Play className="h-4 w-4 fill-current" />
               Start Game
@@ -282,7 +323,7 @@ export function LobbyView({
             <button
               type="button"
               onClick={() => onToggleReady(!you.ready)}
-              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+              className={`btn-tactile inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-colors duration-150 ${
                 you.ready
                   ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
                   : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'

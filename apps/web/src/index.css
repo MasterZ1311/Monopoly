@@ -11,6 +11,22 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-exit: 150ms;
+  --duration-enter: 210ms;
+  --duration-move: 340ms;
+}
+
+/* Native React <ViewTransition> recipes */
+@keyframes vt-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+::view-transition-old(.fade-out) {
+  animation: var(--duration-exit) ease-in vt-fade reverse;
+}
+::view-transition-new(.fade-in) {
+  animation: var(--duration-enter) var(--ease-out) var(--duration-exit) both vt-fade;
 }
 
 @layer base {
@@ -38,10 +54,56 @@
 
 @media (hover: hover) and (pointer: fine) {
   .card-hover {
-    transition: transform 180ms var(--ease-out), border-color 180ms ease;
+    transition: transform 180ms var(--ease-out), border-color 180ms ease, box-shadow 200ms var(--ease-out);
   }
   .card-hover:hover {
-    transform: translateY(-1px);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -12px rgba(2, 6, 23, 0.7);
+  }
+}
+
+/* Pointer-following spotlight + subtle 3D tilt surface */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  --spot-x: 50%;
+  --spot-y: 50%;
+  --spot-opacity: 0;
+  --spot-color: rgba(16, 185, 129, 0.16);
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  transition: border-color 180ms ease, box-shadow 220ms var(--ease-out);
+}
+.spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: var(--spot-opacity);
+  background: radial-gradient(
+    280px circle at var(--spot-x) var(--spot-y),
+    var(--spot-color),
+    transparent 70%
+  );
+  transition: opacity 200ms ease;
+}
+.spotlight-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-tilt {
+    transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+    transition:
+      transform 180ms var(--ease-out),
+      border-color 180ms ease,
+      box-shadow 220ms var(--ease-out);
+    will-change: transform;
+  }
+  .spotlight-tilt:hover {
+    box-shadow: 0 16px 36px -14px rgba(2, 6, 23, 0.85);
   }
 }
 
@@ -68,7 +130,8 @@
   .btn-tactile:active:not(:disabled) {
     transform: none;
   }
-  .card-hover:hover {
+  .card-hover:hover,
+  .spotlight-tilt:hover {
     transform: none;
   }
 }

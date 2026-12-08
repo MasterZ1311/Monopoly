@@ -1,11 +1,33 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useRoomStore } from './store/roomStore';
 import './utils/theme';
+
+function AnimatedRoutes() {
+  const location = useLocation();
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={location.pathname}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+        className="min-h-dvh"
+      >
+        <Routes location={location}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/room/:code" element={<RoomPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
 
 function ReconnectingBanner() {
   const { room, connected } = useRoomStore();
@@ -46,11 +68,7 @@ export function App() {
       <BrowserRouter>
         <GlobalToast />
         <ReconnectingBanner />
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/room/:code" element={<RoomPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+        <AnimatedRoutes />
       </BrowserRouter>
     </MotionConfig>
   );

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
 import {
   Check,
   Copy,
@@ -8,6 +9,8 @@ import {
   Flame,
   GitBranch,
   Home,
+  Maximize2,
+  Minimize2,
   SkipForward,
   Sparkles,
   Volume2,
@@ -52,14 +55,78 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
 
   const [copied, setCopied] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<MegaCameraPreset>('ISOMETRIC');
+  const [focusBoard, setFocusBoard] = useState(false);
 
   const megaGame = asMegaGame(room.game);
+  const megaPlayers = room.players.map(asMegaPlayer);
+  const currentPlayer = megaGame
+    ? megaPlayers.find((p) => p.id === megaGame.currentPlayerId)
+    : undefined;
+  const you = megaPlayers.find((p) => p.id === youPlayerId) ?? null;
+  const isMyTurn = Boolean(megaGame && you && megaGame.currentPlayerId === you.id);
+  const hasBlockingModal = Boolean(
+    megaGame?.auction || megaGame?.debt || drawnCardModal || gameOverSummary,
+  );
+
+  // Keyboard flow shortcuts: 1-4 camera views, F focus board, Space roll, Enter end turn
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const isFormEl = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable),
+      );
+      if (isFormEl) return;
+
+      if (e.key === '1') {
+        setCameraPreset('ISOMETRIC');
+        return;
+      }
+      if (e.key === '2') {
+        setCameraPreset('TOP_DOWN');
+        return;
+      }
+      if (e.key === '3') {
+        setCameraPreset('PENTAGON');
+        return;
+      }
+      if (e.key === '4') {
+        setCameraPreset('FOLLOW');
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        if (!hasBlockingModal) setFocusBoard((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape' && focusBoard && !hasBlockingModal) {
+        setFocusBoard(false);
+        return;
+      }
+
+      if (target?.tagName === 'BUTTON' || hasBlockingModal || !megaGame || !isMyTurn) return;
+
+      if (
+        e.key === ' ' &&
+        (megaGame.phase === 'PRE_ROLL' || megaGame.phase === 'AWAITING_UTILITY_ROLL')
+      ) {
+        e.preventDefault();
+        void sendIntent('game:roll_dice');
+      } else if (e.key === 'Enter' && megaGame.phase === 'TURN_END_READY') {
+        e.preventDefault();
+        void sendIntent('turn:end');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusBoard, hasBlockingModal, isMyTurn, megaGame, sendIntent]);
+
   if (!megaGame) return null;
 
-  const megaPlayers = room.players.map(asMegaPlayer);
-  const currentPlayer = megaPlayers.find((p) => p.id === megaGame.currentPlayerId);
-  const you = megaPlayers.find((p) => p.id === youPlayerId) ?? null;
-  const isMyTurn = Boolean(you && megaGame.currentPlayerId === you.id);
   const landedSpace = currentPlayer ? getMegaSpace(currentPlayer.position) : null;
 
   const shareUrl =
@@ -77,7 +144,10 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
   };
 
   return (
-    <div className="min-h-dvh lg:h-dvh lg:overflow-hidden bg-[#0B1120] text-slate-100 flex flex-col">
+    <div
+      className="min-h-dvh lg:h-dvh lg:overflow-hidden text-slate-100 flex flex-col transition-colors duration-300"
+      style={{ backgroundColor: 'var(--ui-bg)' }}
+    >
       {/* Top Status Strip */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950/90 px-3 sm:px-4 gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -151,8 +221,24 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
 
           <button
             type="button"
+            onClick={() => setFocusBoard((v) => !v)}
+            aria-pressed={focusBoard}
+            title={focusBoard ? 'Show Sidebars (F)' : 'Focus Board (F)'}
+            className={`btn-tactile hidden lg:inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 ${
+              focusBoard
+                ? 'border-amber-400/60 bg-amber-500/20 text-amber-300'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {focusBoard ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span>{focusBoard ? 'Exit Focus' : 'Focus'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={toggleMute}
-            className="rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"
+            title={muted ? 'Unmute Sound' : 'Mute Sound'}
+            className="btn-tactile rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"
           >
             {muted ? <VolumeX className="h-4 w-4 text-slate-500" /> : <Volume2 className="h-4 w-4 text-emerald-400" />}
           </button>
@@ -160,15 +246,21 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
       </header>
 
       {/* Main 3-Column Layout */}
-      <main className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[250px_1fr_330px] gap-3 p-2.5">
+      <main
+        className={`flex-1 min-h-0 flex flex-col lg:grid gap-2.5 p-2 ${
+          focusBoard ? 'lg:grid-cols-1' : 'lg:grid-cols-[220px_1fr_290px]'
+        }`}
+      >
         {/* Left: Compact 12P Players Rail */}
-        <aside className="hidden lg:block overflow-y-auto thin-scrollbar pr-1">
-          <MegaPlayersRail
-            game={megaGame}
-            players={megaPlayers}
-            youPlayerId={youPlayerId}
-          />
-        </aside>
+        {!focusBoard && (
+          <aside className="hidden lg:block overflow-y-auto thin-scrollbar pr-1">
+            <MegaPlayersRail
+              game={megaGame}
+              players={megaPlayers}
+              youPlayerId={youPlayerId}
+            />
+          </aside>
+        )}
 
         {/* Center: 3D Heptagon + Pentagon Board + Bottom-Center HUD */}
         <section className="relative flex-1 min-h-[380px]">
@@ -177,6 +269,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
             players={megaPlayers}
             selectedSpaceIndex={selectedSpaceIndex}
             cameraPreset={cameraPreset}
+            onChangeCameraPreset={setCameraPreset}
             isTriplesTeleport={isMyTurn && megaGame.phase === 'AWAITING_TRIPLES_TELEPORT'}
             onSelectSpace={(idx) => setSelectedSpace(idx)}
             onTeleportToSpace={(idx) => {
@@ -187,13 +280,14 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
           {/* Bottom-Center Contextual Action Hub */}
           <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(94%,460px)]">
             <div className="pointer-events-auto rounded-2xl border border-slate-700/80 bg-slate-950/90 p-3 shadow-2xl backdrop-blur space-y-2 text-center">
-              <div className="flex items-center justify-between text-[11px] text-slate-300">
-                <span>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                <span className="truncate">
                   {currentPlayer ? `${TOKEN_META[currentPlayer.token].emoji} ${currentPlayer.name}` : 'Player'}
                   {isMyTurn ? ' (Your Turn)' : ''}
+                  {landedSpace ? ` · ${landedSpace.name}` : ''}
                 </span>
                 {megaGame.lastRoll && (
-                  <span className="font-mono font-bold text-amber-300">
+                  <span className="shrink-0 font-mono font-bold text-amber-300">
                     🎲 {megaGame.lastRoll.d1}+{megaGame.lastRoll.d2} [{megaGame.lastRoll.megaDie}]
                   </span>
                 )}
@@ -205,10 +299,11 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                     type="button"
                     data-testid="roll-dice-btn"
                     onClick={() => void sendIntent('game:roll_dice')}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+                    className="btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
                   >
                     <Dices className="h-4 w-4" />
                     Roll 3 Dice
+                    <span className="hidden sm:inline text-[10px] font-bold opacity-70">[Space]</span>
                   </button>
                 ) : (
                   <p className="text-xs text-slate-400">Waiting for {currentPlayer?.name} to roll...</p>
@@ -301,10 +396,11 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                     type="button"
                     data-testid="end-turn-btn"
                     onClick={() => void sendIntent('turn:end')}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                    className="btn-tactile w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                   >
                     <SkipForward className="h-4 w-4" />
                     End Turn
+                    <span className="hidden sm:inline text-[10px] font-bold opacity-70">[Enter]</span>
                   </button>
                 ) : (
                   <p className="text-xs text-slate-400">{currentPlayer?.name} is finishing their turn...</p>
@@ -315,66 +411,74 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
         </section>
 
         {/* Right: 4-Tab Mega Sidebar */}
-        <aside className="min-h-[340px] lg:min-h-0">
-          <MegaRightSidebar
-            game={megaGame}
-            players={megaPlayers}
-            youPlayerId={youPlayerId}
-            selectedSpaceIndex={selectedSpaceIndex}
-            chatMessages={chatMessages}
-            onIntent={sendIntent}
-            onSendChat={sendChat}
-          />
-        </aside>
+        {!focusBoard && (
+          <aside className="min-h-[340px] lg:min-h-0">
+            <MegaRightSidebar
+              game={megaGame}
+              players={megaPlayers}
+              youPlayerId={youPlayerId}
+              selectedSpaceIndex={selectedSpaceIndex}
+              chatMessages={chatMessages}
+              onIntent={sendIntent}
+              onSendChat={sendChat}
+            />
+          </aside>
+        )}
       </main>
 
       {/* Shared Modals */}
-      {megaGame.phase === 'AUCTION' && megaGame.auction && (
-        <AuctionModal
-          auction={megaGame.auction}
-          players={megaPlayers}
-          youPlayerId={youPlayerId}
-          settings={room.settings}
-          onBid={(amount) => sendIntent('auction:bid', { amount })}
-          onPass={() => sendIntent('auction:pass')}
-        />
-      )}
+      <AnimatePresence>
+        {megaGame.phase === 'AUCTION' && megaGame.auction && (
+          <AuctionModal
+            key="mega-auction-modal"
+            auction={megaGame.auction}
+            players={megaPlayers}
+            youPlayerId={youPlayerId}
+            settings={room.settings}
+            onBid={(amount) => sendIntent('auction:bid', { amount })}
+            onPass={() => sendIntent('auction:pass')}
+          />
+        )}
 
-      {megaGame.phase === 'DEBT_RESOLUTION' && megaGame.debt && (
-        <DebtModal
-          debt={megaGame.debt}
-          players={megaPlayers}
-          youPlayerId={youPlayerId}
-          onPayDebt={() => sendIntent('debt:pay')}
-          onDeclareBankruptcy={() => sendIntent('debt:declare_bankruptcy')}
-          onOpenProperties={() => {}}
-          onOpenTrade={() => {}}
-        />
-      )}
+        {megaGame.phase === 'DEBT_RESOLUTION' && megaGame.debt && (
+          <DebtModal
+            key="mega-debt-modal"
+            debt={megaGame.debt}
+            players={megaPlayers}
+            youPlayerId={youPlayerId}
+            onPayDebt={() => sendIntent('debt:pay')}
+            onDeclareBankruptcy={() => sendIntent('debt:declare_bankruptcy')}
+            onOpenProperties={() => {}}
+            onOpenTrade={() => {}}
+          />
+        )}
 
-      {drawnCardModal && (
-        <CardRevealModal
-          card={drawnCardModal.card}
-          player={megaPlayers.find((p) => p.id === drawnCardModal.playerId)}
-          onClose={dismissCardModal}
-        />
-      )}
+        {drawnCardModal && (
+          <CardRevealModal
+            key="mega-card-modal"
+            card={drawnCardModal.card}
+            player={megaPlayers.find((p) => p.id === drawnCardModal.playerId)}
+            onClose={dismissCardModal}
+          />
+        )}
 
-      {(gameOverSummary || (megaGame.phase === 'GAME_OVER' && megaGame.winnerId)) && (
-        <GameOverModal
-          summary={
-            gameOverSummary ?? {
-              winnerId: megaGame.winnerId ?? '',
-              standings: megaPlayers.map((p) => ({
-                playerId: p.id,
-                netWorth: p.cash,
-                bankrupt: p.bankrupt,
-              })),
+        {(gameOverSummary || (megaGame.phase === 'GAME_OVER' && megaGame.winnerId)) && (
+          <GameOverModal
+            key="mega-gameover-modal"
+            summary={
+              gameOverSummary ?? {
+                winnerId: megaGame.winnerId ?? '',
+                standings: megaPlayers.map((p) => ({
+                  playerId: p.id,
+                  netWorth: p.cash,
+                  bankrupt: p.bankrupt,
+                })),
+              }
             }
-          }
-          players={megaPlayers}
-        />
-      )}
+            players={megaPlayers}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -35,6 +35,7 @@ interface Board3DSceneProps {
   followActive: boolean;
   cameraVersion: number;
   onSelectSpace: (spaceIndex: SpaceIndex) => void;
+  onHoverSpace?: (spaceIndex: SpaceIndex | null) => void;
 }
 
 interface SpaceMeshProps {
@@ -45,6 +46,7 @@ interface SpaceMeshProps {
   isSelected: boolean;
   isPulsing: boolean;
   onSelect: (index: SpaceIndex) => void;
+  onHoverChange?: (index: SpaceIndex | null) => void;
 }
 
 function SpaceMesh({
@@ -55,6 +57,7 @@ function SpaceMesh({
   isSelected,
   isPulsing,
   onSelect,
+  onHoverChange,
 }: SpaceMeshProps) {
   const [hovered, setHovered] = useState(false);
   const t = useMemo(() => getSpaceTransform(space.index), [space.index]);
@@ -96,10 +99,12 @@ function SpaceMesh({
         onPointerOver={(e) => {
           e.stopPropagation();
           setHovered(true);
+          onHoverChange?.(space.index);
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
           setHovered(false);
+          onHoverChange?.(null);
           document.body.style.cursor = 'auto';
         }}
       >
@@ -186,15 +191,48 @@ function CameraRig({
   cameraVersion,
   activePlayerPos,
 }: CameraRigProps) {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const userInteractingRef = useRef(false);
   const animatingPresetRef = useRef(false);
   const targetCamPos = useRef(new THREE.Vector3(0, 11.2, 11.4));
   const targetLookAt = useRef(new THREE.Vector3(0, 0, 0));
+  const pointerTarget = useRef({ x: 0, y: 0 });
+  const pointerSmooth = useRef({ x: 0, y: 0 });
+  const prevParallax = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const dom = gl.domElement;
+    let rect = dom.getBoundingClientRect();
+    const updateRect = () => {
+      rect = dom.getBoundingClientRect();
+    };
+    const ro = new ResizeObserver(updateRect);
+    ro.observe(dom);
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !rect.width || !rect.height) return;
+      pointerTarget.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerTarget.current.y = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    };
+    const onLeave = () => {
+      pointerTarget.current.x = 0;
+      pointerTarget.current.y = 0;
+    };
+    dom.addEventListener('pointermove', onMove, { passive: true });
+    dom.addEventListener('pointerleave', onLeave);
+    window.addEventListener('scroll', updateRect, { passive: true });
+    return () => {
+      ro.disconnect();
+      dom.removeEventListener('pointermove', onMove);
+      dom.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('scroll', updateRect);
+    };
+  }, [gl]);
 
   useEffect(() => {
     animatingPresetRef.current = true;
+    prevParallax.current = { x: 0, y: 0 };
     if (preset === 'TOP_DOWN') {
       targetCamPos.current.set(0, 15.8, 0.01);
       targetLookAt.current.set(0, 0, 0);
@@ -208,7 +246,8 @@ function CameraRig({
     const controls = controlsRef.current;
     if (!controls || userInteractingRef.current) return;
 
-    const lerpFactor = Math.min(1, delta * 5.2);
+    const dt = Math.min(delta, 1 / 30);
+    const lerpFactor = Math.min(1, dt * 5.2);
 
     if (followActive && activePlayerPos && preset === 'ISOMETRIC') {
       const [px, pz] = activePlayerPos;
@@ -231,6 +270,31 @@ function CameraRig({
       ) {
         animatingPresetRef.current = false;
       }
+      return;
+    }
+
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const alpha = 1 - Math.pow(1 - 0.055, dt * 60);
+    pointerSmooth.current.x += (pointerTarget.current.x - pointerSmooth.current.x) * alpha;
+    pointerSmooth.current.y += (pointerTarget.current.y - pointerSmooth.current.y) * alpha;
+
+    const nextX = Math.round(pointerSmooth.current.x * 1000) / 1000 * 0.34;
+    const nextY = Math.round(pointerSmooth.current.y * 1000) / 1000 * -0.2;
+    const dx = nextX - prevParallax.current.x;
+    const dy = nextY - prevParallax.current.y;
+
+    if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) {
+      camera.position.x += dx;
+      camera.position.y += dy;
+      controls.target.x += dx * 0.35;
+      controls.target.y += dy * 0.35;
+      controls.update();
+      prevParallax.current.x = nextX;
+      prevParallax.current.y = nextY;
     }
   });
 
@@ -266,6 +330,7 @@ export function Board3DScene({
   followActive,
   cameraVersion,
   onSelectSpace,
+  onHoverSpace,
 }: Board3DSceneProps) {
   const game = room.game;
   const themeId = useThemeStore((s) => s.themeId);
@@ -310,7 +375,8 @@ export function Board3DScene({
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      dpr={[1, 1.5]}
+      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
       camera={{ position: [0, 11.2, 11.4], fov: 42, near: 0.1, far: 100 }}
       className="h-full w-full"
     >
@@ -373,6 +439,7 @@ export function Board3DScene({
             isSelected={selectedSpaceIndex === space.index}
             isPulsing={pulseSpaceIndex === space.index}
             onSelect={onSelectSpace}
+            onHoverChange={onHoverSpace}
           />
         );
       })}

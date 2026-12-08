@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Loader2, Users } from 'lucide-react';
 import { TOKEN_IDS, type TokenId } from '@monopoly/shared';
 import { useRoomStore } from '../store/roomStore';
@@ -121,33 +122,48 @@ export function RoomPage() {
   };
 
   if (room) {
-    if (room.status === 'LOBBY') {
-      return (
-        <LobbyView
-          room={room}
-          youPlayerId={youPlayerId}
-          onCopyToast={(msg) => showToast(msg, 'success')}
-          onSelectToken={(token) => void sendLobbyIntent('lobby:select_token', { token })}
-          onToggleReady={(ready) => void sendLobbyIntent('lobby:toggle_ready', { ready })}
-          onUpdateSettings={(settings) => void sendLobbyIntent('lobby:update_settings', { settings })}
-          onAddBot={(difficulty) => void sendLobbyIntent('lobby:add_bot', { difficulty })}
-          onRemovePlayer={(targetPlayerId) =>
-            void sendLobbyIntent('lobby:remove_player', { targetPlayerId })
-          }
-          onAssignTeam={(playerId, teamId) =>
-            void sendLobbyIntent('lobby:assign_team', { playerId, teamId })
-          }
-          onToggleLock={(locked) => void sendLobbyIntent('lobby:toggle_lock', { locked })}
-          onRandomizeSeats={() => void sendLobbyIntent('lobby:randomize_seats', {})}
-          onRegenerateCode={() => void sendLobbyIntent('lobby:regenerate_code', {})}
-          onLeaveRoom={() => {
-            void leaveRoom().then(() => navigate('/'));
-          }}
-          onStartGame={() => void sendLobbyIntent('lobby:start_game', {})}
-        />
-      );
-    }
-    return isMegaRoom(room) ? <MegaGameTableView room={room} /> : <GameTableView room={room} />;
+    const stageKey = room.status === 'LOBBY' ? 'lobby' : isMegaRoom(room) ? 'mega' : 'classic';
+    return (
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={stageKey}
+          initial={{ opacity: 0, scale: 0.99 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.99 }}
+          transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+          className="min-h-dvh"
+        >
+          {room.status === 'LOBBY' ? (
+            <LobbyView
+              room={room}
+              youPlayerId={youPlayerId}
+              onCopyToast={(msg) => showToast(msg, 'success')}
+              onSelectToken={(token) => void sendLobbyIntent('lobby:select_token', { token })}
+              onToggleReady={(ready) => void sendLobbyIntent('lobby:toggle_ready', { ready })}
+              onUpdateSettings={(settings) => void sendLobbyIntent('lobby:update_settings', { settings })}
+              onAddBot={(difficulty) => void sendLobbyIntent('lobby:add_bot', { difficulty })}
+              onRemovePlayer={(targetPlayerId) =>
+                void sendLobbyIntent('lobby:remove_player', { targetPlayerId })
+              }
+              onAssignTeam={(playerId, teamId) =>
+                void sendLobbyIntent('lobby:assign_team', { playerId, teamId })
+              }
+              onToggleLock={(locked) => void sendLobbyIntent('lobby:toggle_lock', { locked })}
+              onRandomizeSeats={() => void sendLobbyIntent('lobby:randomize_seats', {})}
+              onRegenerateCode={() => void sendLobbyIntent('lobby:regenerate_code', {})}
+              onLeaveRoom={() => {
+                void leaveRoom().then(() => navigate('/'));
+              }}
+              onStartGame={() => void sendLobbyIntent('lobby:start_game', {})}
+            />
+          ) : isMegaRoom(room) ? (
+            <MegaGameTableView room={room} />
+          ) : (
+            <GameTableView room={room} />
+          )}
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   if (roomEdgeState !== 'NONE') {

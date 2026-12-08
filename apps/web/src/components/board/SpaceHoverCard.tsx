@@ -1,0 +1,252 @@
+import {
+  getSpace,
+  MEGA_BOARD_SPACES,
+  type Player,
+  type PropertyState,
+  type SpaceIndex,
+} from '@monopoly/shared';
+import { COLOR_GROUP_STYLE, MEGA_COLOR_GROUP_STYLE, formatMoney } from '../../utils/tokens';
+
+interface SpaceHoverCardProps {
+  mode: 'CLASSIC' | 'MEGA';
+  spaceIndex: SpaceIndex | null;
+  propState?: PropertyState & { hasDepot?: boolean };
+  owner?: Pick<Player, 'id' | 'name' | 'colorHex'>;
+  freeParkingPot?: number;
+  megaVaultPot?: number;
+}
+
+export function SpaceHoverCard({
+  mode,
+  spaceIndex,
+  propState,
+  owner,
+  freeParkingPot = 0,
+  megaVaultPot = 0,
+}: SpaceHoverCardProps) {
+  if (spaceIndex === null) return null;
+
+  const isMega = mode === 'MEGA';
+  const space = isMega ? MEGA_BOARD_SPACES[spaceIndex] : getSpace(spaceIndex);
+  if (!space) return null;
+
+  const houses = propState?.houses ?? 0;
+  const mortgaged = propState?.mortgaged ?? false;
+  const hasDepot = propState?.hasDepot ?? false;
+
+  let headerBg = '#1E293B';
+  let headerText = '#F8FAFC';
+  let subtitle = space.type.replace(/_/g, ' ');
+
+  if (!isMega && space.type === 'PROPERTY') {
+    const st = COLOR_GROUP_STYLE[space.colorGroup];
+    headerBg = st.hex;
+    headerText = st.textHex;
+    subtitle = `${st.label} District`;
+  } else if (isMega && space.type === 'CITY') {
+    const st = MEGA_COLOR_GROUP_STYLE[space.colorGroup];
+    headerBg = st.hex;
+    headerText = st.textHex;
+    subtitle = `${st.label} · ${space.ring === 'INNER_PENTAGON' ? 'Inner Pentagon' : 'Outer Heptagon'}`;
+  } else if (isMega && 'ring' in space) {
+    subtitle = `${space.ring === 'INNER_PENTAGON' ? 'Inner Pentagon' : 'Outer Heptagon'} · ${space.type.replace(/_/g, ' ')}`;
+  }
+
+  return (
+    <div
+      data-testid="space-hover-card"
+      className="pointer-events-none w-64 rounded-2xl border border-slate-700/90 bg-slate-950/95 text-slate-100 shadow-2xl backdrop-blur-md overflow-hidden animate-float-pop"
+    >
+      {/* Header Band */}
+      <div className="px-3.5 py-2.5" style={{ backgroundColor: headerBg, color: headerText }}>
+        <div className="text-[10px] font-extrabold uppercase tracking-wider opacity-85">
+          #{space.index} · {subtitle}
+        </div>
+        <div className="text-sm font-black leading-tight">{space.name}</div>
+      </div>
+
+      <div className="p-3 space-y-2 text-[11px]">
+        {/* Ownership & Status Row */}
+        {'price' in space && (
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <span className="font-bold text-emerald-400">
+              Price: {formatMoney(space.price)}
+            </span>
+            {owner ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white border border-slate-700">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: owner.colorHex }}
+                />
+                {owner.name}
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold text-slate-400">Unowned</span>
+            )}
+          </div>
+        )}
+
+        {(mortgaged || houses > 0 || hasDepot) && (
+          <div className="flex flex-wrap gap-1.5">
+            {mortgaged && (
+              <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                MORTGAGED ($0 Rent)
+              </span>
+            )}
+            {houses > 0 && houses <= 4 && (
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                {houses} House{houses > 1 ? 's' : ''}
+              </span>
+            )}
+            {houses === 5 && (
+              <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                1 Hotel
+              </span>
+            )}
+            {houses === 6 && (
+              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                Skyscraper
+              </span>
+            )}
+            {hasDepot && (
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                Transit Depot (2×)
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Classic Property Rents */}
+        {!isMega && space.type === 'PROPERTY' && (
+          <div className="space-y-1">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-slate-300">
+              <span>Base Rent</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[0])}</span>
+              <span>Monopoly (2×)</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[0] * 2)}</span>
+              <span>1 House</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[1])}</span>
+              <span>2 Houses</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[2])}</span>
+              <span>3 Houses</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[3])}</span>
+              <span>4 Houses</span>
+              <span className="text-right font-mono font-bold">{formatMoney(space.rents[4])}</span>
+              <span className="text-rose-300 font-semibold">Hotel</span>
+              <span className="text-right font-mono font-bold text-rose-300">{formatMoney(space.rents[5])}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
+              <span>House: {formatMoney(space.houseCost)}</span>
+              <span>Mortgage: {formatMoney(space.mortgageValue)}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Mega City Rents */}
+        {isMega && space.type === 'CITY' && (
+          <div className="space-y-1">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-slate-300">
+              <span>Base / Monopoly</span>
+              <span className="text-right font-mono font-bold">
+                {formatMoney(space.rents[0])} / {formatMoney(space.rents[0] * 2)}
+              </span>
+              <span>1H / 2H</span>
+              <span className="text-right font-mono font-bold">
+                {formatMoney(space.rents[1])} / {formatMoney(space.rents[2])}
+              </span>
+              <span>3H / 4H</span>
+              <span className="text-right font-mono font-bold">
+                {formatMoney(space.rents[3])} / {formatMoney(space.rents[4])}
+              </span>
+              <span className="text-rose-300 font-semibold">Hotel</span>
+              <span className="text-right font-mono font-bold text-rose-300">{formatMoney(space.rents[5])}</span>
+              <span className="text-sky-300 font-semibold">Skyscraper</span>
+              <span className="text-right font-mono font-bold text-sky-300">{formatMoney(space.rents[6])}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
+              <span>Build: {formatMoney(space.houseCost)}</span>
+              <span>Mortgage: {formatMoney(space.mortgageValue)}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Railroad / Transit Hub */}
+        {(space.type === 'RAILROAD' || space.type === 'TRANSIT_HUB') && (
+          <div className="space-y-1 text-slate-300">
+            <div className="flex justify-between">
+              <span>Rent (1 / 2 / 3 / 4 owned)</span>
+            </div>
+            <div className="font-mono font-bold text-white">
+              {space.rents.map((r) => formatMoney(r)).join(' · ')}
+            </div>
+            {space.type === 'TRANSIT_HUB' && (
+              <div className="text-[10px] text-sky-300">
+                Radial Bridge to Inner Pentagon · Depot ($500) = 2× Rent
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Utility */}
+        {space.type === 'UTILITY' && (
+          <p className="text-slate-300 leading-relaxed">
+            {isMega
+              ? 'Rent is 50× dice (1 owned), 120× (2 owned), or 250× (3+ owned).'
+              : 'Rent is 4× dice total if 1 utility owned, or 10× dice total if both owned.'}
+          </p>
+        )}
+
+        {/* Tax */}
+        {space.type === 'TAX' && (
+          <p className="text-rose-300 font-semibold">
+            Pay {formatMoney(space.amount)} {isMega ? 'into Central Mega Vault.' : 'to the Bank.'}
+          </p>
+        )}
+
+        {/* Special / Corner descriptions */}
+        {space.type === 'CORNER_GO' && (
+          <p className="text-emerald-300">
+            Collect {isMega ? '$500 ($1,000 exact landing)' : '$200'} salary when passing or landing.
+          </p>
+        )}
+        {space.type === 'CORNER_JAIL' && (
+          <p className="text-amber-300">
+            Just Visiting is safe. In Jail: pay {isMega ? '$250' : '$50'} or roll doubles.
+          </p>
+        )}
+        {space.type === 'CORNER_FREE_PARKING' && (
+          <p className="text-slate-300">
+            {freeParkingPot > 0
+              ? `Free Parking Pot: ${formatMoney(freeParkingPot)}`
+              : 'Safe resting space.'}
+          </p>
+        )}
+        {space.type === 'CORNER_VAULT' && (
+          <p className="text-amber-300 font-semibold">
+            Collect the Central Mega Vault Jackpot ({formatMoney(megaVaultPot)})!
+          </p>
+        )}
+        {space.type === 'CORNER_GO_TO_JAIL' && (
+          <p className="text-rose-300">Move directly to Jail. Do not pass GO.</p>
+        )}
+        {space.type === 'CHANCE' && <p className="text-orange-300">Draw a Chance card.</p>}
+        {space.type === 'COMMUNITY_CHEST' && <p className="text-sky-300">Draw a Community Chest card.</p>}
+        {space.type === 'ACTION_CARD' && <p className="text-violet-300">Draw a secret Action Card (max 3 in hand).</p>}
+        {space.type === 'INNER_HUB' && (
+          <p className="text-amber-300">
+            VIP Pentagon Transit Hub. {space.index === 56 ? 'Passing awards +$1,000 VIP Lap Bonus!' : 'Bridge back to Outer Heptagon.'}
+          </p>
+        )}
+        {space.type === 'CORNER_EXCHANGE' && (
+          <p className="text-emerald-300">Global Stock Exchange: +$200 dividend or discounted share.</p>
+        )}
+        {space.type === 'CORNER_RESERVE' && (
+          <p className="text-emerald-300">World Bank Reserve: Collect +$300 stimulus.</p>
+        )}
+        {space.type === 'CORNER_CHANCE' && (
+          <p className="text-orange-300">Mega Chance Pavilion: +$200 travel stipend + Chance card.</p>
+        )}
+      </div>
+    </div>
+  );
+}
