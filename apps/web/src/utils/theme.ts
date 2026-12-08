@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 
+export type ColorMode = 'dark' | 'light';
+
 export type ThemeId =
+  | 'monopoly-classic'
+  | 'sunlit-ivory'
   | 'classic-emerald'
   | 'midnight-royal'
   | 'warm-mahogany'
@@ -20,12 +24,34 @@ export interface TabletopTheme {
 }
 
 export const TABLETOP_THEMES: Record<ThemeId, TabletopTheme> = {
+  'monopoly-classic': {
+    id: 'monopoly-classic',
+    name: 'Monopoly Red & Mono',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#EC2027',
+    boardFrame: '#8F1A1D',
+    boardTile: '#FFFFFF',
+    boardFelt: '#FDE8E2',
+    sceneBg: '#000000',
+  },
+  'sunlit-ivory': {
+    id: 'sunlit-ivory',
+    name: 'Sunlit Oak & Marble',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#EC2027',
+    boardFrame: '#FAF6EE',
+    boardTile: '#F9F7F1',
+    boardFelt: '#EDF3EA',
+    sceneBg: '#EAE6DF',
+  },
   'classic-emerald': {
     id: 'classic-emerald',
     name: 'Classic Emerald',
-    uiBg: '#0F172A',
-    uiSurface: '#020617',
-    uiAccent: '#10B981',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#EC2027',
     boardFrame: '#1E293B',
     boardTile: '#DCEAD7',
     boardFelt: '#CFE2CA',
@@ -34,9 +60,9 @@ export const TABLETOP_THEMES: Record<ThemeId, TabletopTheme> = {
   'midnight-royal': {
     id: 'midnight-royal',
     name: 'Midnight Royal',
-    uiBg: '#090D16',
-    uiSurface: '#0F172A',
-    uiAccent: '#38BDF8',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#F5957A',
     boardFrame: '#1E293B',
     boardTile: '#E2E8F0',
     boardFelt: '#CBD5E1',
@@ -45,10 +71,10 @@ export const TABLETOP_THEMES: Record<ThemeId, TabletopTheme> = {
   'warm-mahogany': {
     id: 'warm-mahogany',
     name: 'Warm Mahogany',
-    uiBg: '#1C100B',
-    uiSurface: '#120A07',
-    uiAccent: '#F59E0B',
-    boardFrame: '#451A03',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#F5957A',
+    boardFrame: '#8F1A1D',
     boardTile: '#F5EFE6',
     boardFelt: '#E7DEC8',
     sceneBg: '#140B07',
@@ -56,24 +82,24 @@ export const TABLETOP_THEMES: Record<ThemeId, TabletopTheme> = {
   'crimson-velvet': {
     id: 'crimson-velvet',
     name: 'Crimson Velvet',
-    uiBg: '#190A10',
-    uiSurface: '#11060B',
-    uiAccent: '#FB7185',
-    boardFrame: '#4C0519',
-    boardTile: '#F4ECEE',
-    boardFelt: '#E7D8DD',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#EC2027',
+    boardFrame: '#8F1A1D',
+    boardTile: '#FFFFFF',
+    boardFelt: '#FADCD4',
     sceneBg: '#12070C',
   },
   'obsidian-gold': {
     id: 'obsidian-gold',
-    name: 'Obsidian Gold',
-    uiBg: '#09090B',
-    uiSurface: '#18181B',
-    uiAccent: '#FACC15',
-    boardFrame: '#27272A',
-    boardTile: '#E4E4E7',
-    boardFelt: '#D4D4D8',
-    sceneBg: '#050507',
+    name: 'Obsidian Mono',
+    uiBg: '#000000',
+    uiSurface: '#0E0E0E',
+    uiAccent: '#EC2027',
+    boardFrame: '#000000',
+    boardTile: '#FFFFFF',
+    boardFelt: '#F3F3F3',
+    sceneBg: '#000000',
   },
 };
 
@@ -82,6 +108,7 @@ const STORAGE_KEY = 'monopoly:ui-theme';
 interface SavedTheme {
   themeId: ThemeId;
   customAccent: string | null;
+  colorMode: ColorMode;
 }
 
 function loadSavedTheme(): SavedTheme {
@@ -93,20 +120,38 @@ function loadSavedTheme(): SavedTheme {
         return {
           themeId: parsed.themeId,
           customAccent: typeof parsed.customAccent === 'string' ? parsed.customAccent : null,
+          colorMode: parsed.colorMode === 'light' ? 'light' : 'dark',
+        };
+      }
+      if (parsed.colorMode === 'light' || parsed.colorMode === 'dark') {
+        return {
+          themeId: 'monopoly-classic',
+          customAccent: null,
+          colorMode: parsed.colorMode,
         };
       }
     }
   } catch {
     // ignore storage errors
   }
-  return { themeId: 'classic-emerald', customAccent: null };
+  return { themeId: 'monopoly-classic', customAccent: null, colorMode: 'dark' };
 }
 
-export function applyThemeCssVars(theme: TabletopTheme, accentOverride: string | null): void {
+export function applyThemeCssVars(
+  theme: TabletopTheme,
+  accentOverride: string | null,
+  colorMode: ColorMode,
+): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.style.setProperty('--ui-bg', theme.uiBg);
-  root.style.setProperty('--ui-surface', theme.uiSurface);
+  root.setAttribute('data-color-mode', colorMode);
+  root.classList.toggle('dark', colorMode === 'dark');
+
+  const uiBg = colorMode === 'light' ? '#FFFFFF' : '#000000';
+  const uiSurface = colorMode === 'light' ? '#F5F5F5' : '#0E0E0E';
+
+  root.style.setProperty('--ui-bg', uiBg);
+  root.style.setProperty('--ui-surface', uiSurface);
   root.style.setProperty('--ui-accent', accentOverride ?? theme.uiAccent);
   root.style.setProperty('--board-frame', theme.boardFrame);
   root.style.setProperty('--board-tile', theme.boardTile);
@@ -116,37 +161,57 @@ export function applyThemeCssVars(theme: TabletopTheme, accentOverride: string |
 interface ThemeState {
   themeId: ThemeId;
   customAccent: string | null;
+  colorMode: ColorMode;
   setTheme: (id: ThemeId) => void;
   setCustomAccent: (hex: string | null) => void;
+  setColorMode: (mode: ColorMode) => void;
+  toggleColorMode: () => void;
 }
 
-const initial = typeof window !== 'undefined' ? loadSavedTheme() : { themeId: 'classic-emerald' as ThemeId, customAccent: null };
+const initial =
+  typeof window !== 'undefined'
+    ? loadSavedTheme()
+    : { themeId: 'monopoly-classic' as ThemeId, customAccent: null, colorMode: 'dark' as ColorMode };
+
 if (typeof window !== 'undefined') {
-  applyThemeCssVars(TABLETOP_THEMES[initial.themeId], initial.customAccent);
+  applyThemeCssVars(TABLETOP_THEMES[initial.themeId], initial.customAccent, initial.colorMode);
+}
+
+function persistTheme(state: SavedTheme): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
   themeId: initial.themeId,
   customAccent: initial.customAccent,
+  colorMode: initial.colorMode,
   setTheme: (themeId) => {
+    const { colorMode } = get();
     const theme = TABLETOP_THEMES[themeId];
-    applyThemeCssVars(theme, null);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ themeId, customAccent: null }));
-    } catch {
-      // ignore
-    }
+    applyThemeCssVars(theme, null, colorMode);
+    persistTheme({ themeId, customAccent: null, colorMode });
     set({ themeId, customAccent: null });
   },
   setCustomAccent: (customAccent) => {
-    const { themeId } = get();
+    const { themeId, colorMode } = get();
     const theme = TABLETOP_THEMES[themeId];
-    applyThemeCssVars(theme, customAccent);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ themeId, customAccent }));
-    } catch {
-      // ignore
-    }
+    applyThemeCssVars(theme, customAccent, colorMode);
+    persistTheme({ themeId, customAccent, colorMode });
     set({ customAccent });
+  },
+  setColorMode: (colorMode) => {
+    const { themeId, customAccent } = get();
+    const theme = TABLETOP_THEMES[themeId];
+    applyThemeCssVars(theme, customAccent, colorMode);
+    persistTheme({ themeId, customAccent, colorMode });
+    set({ colorMode });
+  },
+  toggleColorMode: () => {
+    const next: ColorMode = get().colorMode === 'dark' ? 'light' : 'dark';
+    get().setColorMode(next);
   },
 }));

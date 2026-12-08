@@ -365,6 +365,64 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       },
     );
 
+    sock.on(
+      'mega:dice_rolled',
+      (evt: {
+        playerId: string;
+        roll: {
+          d1: number;
+          d2: number;
+          megaDie: MegaDieFace;
+          isDoubles?: boolean;
+          isTriples?: boolean;
+          totalSteps?: number;
+        };
+        fromPos: number;
+        toPos: number;
+      }) => {
+        sfx.playDice();
+        set({
+          lastDiceEvent: {
+            id: crypto.randomUUID(),
+            playerId: evt.playerId,
+            d1: evt.roll.d1,
+            d2: evt.roll.d2,
+            megaDie: evt.roll.megaDie,
+            isTriples: evt.roll.isTriples,
+            fromPos: evt.fromPos,
+            toPos: evt.toPos,
+            passedGo: evt.toPos < evt.fromPos,
+            reason: evt.roll.isTriples
+              ? 'TRIPLES'
+              : evt.roll.isDoubles
+                ? 'DOUBLES'
+                : 'NORMAL',
+          },
+        });
+      },
+    );
+
+    sock.on('mega:action_card_drawn', ({ card }: { card: { name: string } }) => {
+      sfx.playCard();
+      get().showToast(`Drew Action Card: ${card.name}`, 'info');
+    });
+
+    sock.on(
+      'ultimate:squeeze_play',
+      ({ payout, rollTotal }: { playerId: string; payout: number; rollTotal: number }) => {
+        sfx.playCash();
+        get().showToast(`Squeeze Play rolled ${rollTotal}! +$${payout} from each player`, 'success');
+      },
+    );
+
+    sock.on(
+      'ultimate:roll_three_payout',
+      ({ amount, matches }: { playerId: string; amount: number; matches: number }) => {
+        sfx.playCash();
+        get().showToast(`Roll Three (${matches} match${matches === 1 ? '' : 'es'}) paid +$${amount}!`, 'success');
+      },
+    );
+
     sock.on('game:card_drawn', ({ playerId, card }: { playerId: string; card: CardDefinition }) => {
       sfx.playCard();
       set({ drawnCardModal: { playerId, card } });
@@ -613,7 +671,10 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       event === 'build:sell_house' ||
       event === 'property:mortgage' ||
       event === 'property:unmortgage' ||
-      event === 'debt:pay'
+      event === 'debt:pay' ||
+      event === 'mega:build_skyscraper' ||
+      event === 'mega:build_depot' ||
+      event === 'mega:buy_stock'
     ) {
       sfx.playCash();
     } else if (event === 'jail:pay_fine') {

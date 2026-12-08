@@ -8,6 +8,8 @@ import type {
   PublicPlayerView,
   PublicRoomView,
   RoomState,
+  UltimateGameState,
+  UltimatePlayerState,
 } from '@monopoly/shared';
 
 export type PublicMegaGameView = Omit<
@@ -19,12 +21,38 @@ export type PublicMegaGameView = Omit<
   actionRemaining: number;
 };
 
-export type PublicMegaPlayerView = MegaPlayerState & {
+export type PublicUltimateGameView = Omit<
+  UltimateGameState,
+  'chanceDeck' | 'communityChestDeck' | 'actionDeck' | 'rollThreeDeck'
+> & {
+  chanceRemaining: number;
+  communityChestRemaining: number;
+  actionRemaining: number;
+  rollThreeRemaining: number;
+};
+
+export type PublicMegaPlayerView = (MegaPlayerState | UltimatePlayerState) & {
   actionCardCount: number;
 };
 
-export function isMegaGame(game: GameState | MegaGameState | null | undefined): game is MegaGameState {
+export function isMegaGame(
+  game: GameState | MegaGameState | UltimateGameState | null | undefined,
+): game is MegaGameState | UltimateGameState {
   return Boolean(game && (game as Partial<MegaGameState>).mode === 'MEGA');
+}
+
+export function isUltimateGame(
+  game: GameState | MegaGameState | UltimateGameState | null | undefined,
+): game is UltimateGameState {
+  return Boolean(
+    isMegaGame(game) && (game as Partial<UltimateGameState>).variant === 'ULTIMATE_120',
+  );
+}
+
+export function isPolygonMegaGame(
+  game: GameState | MegaGameState | UltimateGameState | null | undefined,
+): game is MegaGameState {
+  return Boolean(isMegaGame(game) && !isUltimateGame(game));
 }
 
 /**
@@ -55,11 +83,25 @@ export function sanitizeMegaGameForClient(game: MegaGameState): PublicMegaGameVi
 }
 
 /**
+ * Strips hidden deck order from UltimateGameState, exposing only remaining card counts.
+ */
+export function sanitizeUltimateGameForClient(game: UltimateGameState): PublicUltimateGameView {
+  const { chanceDeck, communityChestDeck, actionDeck, rollThreeDeck, ...rest } = game;
+  return {
+    ...rest,
+    chanceRemaining: chanceDeck.length,
+    communityChestRemaining: communityChestDeck.length,
+    actionRemaining: actionDeck.length,
+    rollThreeRemaining: rollThreeDeck.length,
+  };
+}
+
+/**
  * Redacts opponents' secret `actionHand` so each viewer only sees their own cards,
  * while exposing `actionCardCount` for every player.
  */
 export function sanitizePlayersForClient(
-  players: readonly (Player | MegaPlayerState)[],
+  players: readonly (Player | MegaPlayerState | UltimatePlayerState)[],
   viewerPlayerId?: PlayerId | null,
 ): PublicPlayerView[] {
   return players.map((p) => {
@@ -87,9 +129,11 @@ export function sanitizeRoomForClient(
 ): PublicRoomView {
   const { playerSecrets: _secrets, passwordHash, game, players, ...rest } = room;
   const sanitizedGame = game
-    ? isMegaGame(game)
-      ? (sanitizeMegaGameForClient(game) as unknown as PublicGameView)
-      : sanitizeGameForClient(game)
+    ? isUltimateGame(game)
+      ? (sanitizeUltimateGameForClient(game) as unknown as PublicGameView)
+      : isPolygonMegaGame(game)
+        ? (sanitizeMegaGameForClient(game as MegaGameState) as unknown as PublicGameView)
+        : sanitizeGameForClient(game)
     : null;
 
   return {

@@ -102,7 +102,12 @@ export function BoardSpaceTile({
         }`}
       >
         <div className="flex w-full justify-end">
-          <div className="flex flex-col items-center justify-center rounded-bl-lg border-b-2 border-l-2 border-orange-600/80 bg-orange-400/90 px-1.5 py-1 min-w-[58%] min-h-[58%]">
+          <div className="flex flex-col items-center justify-center border-b-2 border-l-2 border-orange-600/80 bg-orange-400/90 px-1.5 py-1 min-w-[58%] min-h-[58%]">
+            <img
+              src="/assets/images/icons/jail.svg"
+              alt=""
+              className="h-4 w-4 sm:h-5 sm:w-5 mb-0.5 object-contain"
+            />
             <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-tight text-slate-950">
               In Jail
             </span>
@@ -129,8 +134,12 @@ export function BoardSpaceTile({
 
   // Other corners: 0 (GO), 20 (Free Parking), 30 (Go To Jail)
   if (isCorner) {
-    const cornerIcon =
-      space.index === 0 ? '🏁' : space.index === 20 ? '🅿️' : '🚔';
+    const cornerIconSrc =
+      space.index === 0
+        ? '/assets/images/icons/go.svg'
+        : space.index === 20
+          ? '/assets/images/icons/free-parking.svg'
+          : '/assets/images/icons/go-to-jail.svg';
     const cornerLabel =
       space.index === 0
         ? 'GO'
@@ -151,7 +160,11 @@ export function BoardSpaceTile({
         <span className="text-[8px] sm:text-[10px] font-extrabold tracking-tight text-slate-800 text-center leading-tight">
           {cornerLabel}
         </span>
-        <span className="text-base sm:text-xl leading-none">{cornerIcon}</span>
+        <img
+          src={cornerIconSrc}
+          alt=""
+          className="h-6 w-6 sm:h-8 sm:w-8 object-contain drop-shadow-xs"
+        />
         {space.index === 20 && freeParkingPot > 0 && (
           <span className="rounded bg-emerald-700 px-1 text-[8px] font-bold text-white">
             ${freeParkingPot}
@@ -190,20 +203,23 @@ export function BoardSpaceTile({
           ? 'pr-3 pl-0.5 py-0.5'
           : 'pl-3 pr-0.5 py-0.5';
 
-  const typeEmoji =
+  const typeIconSrc =
     space.type === 'RAILROAD'
-      ? '🚂'
+      ? '/assets/images/icons/railroad.svg'
       : space.type === 'UTILITY'
         ? space.index === 12
-          ? '💡'
-          : '🚰'
-        : space.type === 'CHANCE'
-          ? '❓'
-          : space.type === 'COMMUNITY_CHEST'
-            ? '🎁'
-            : space.type === 'TAX'
-              ? '💸'
-              : null;
+          ? '/assets/images/icons/electric.svg'
+          : '/assets/images/icons/water.svg'
+        : space.type === 'TAX'
+          ? '/assets/images/icons/tax.svg'
+          : null;
+
+  const typeEmoji =
+    space.type === 'CHANCE'
+      ? '❓'
+      : space.type === 'COMMUNITY_CHEST'
+        ? '🎁'
+        : null;
 
   return (
     <button
@@ -247,7 +263,15 @@ export function BoardSpaceTile({
         {space.name}
       </span>
 
-      {typeEmoji && <span className="text-xs sm:text-sm leading-none">{typeEmoji}</span>}
+      {typeIconSrc ? (
+        <img
+          src={typeIconSrc}
+          alt=""
+          className="h-4 w-4 sm:h-5 sm:w-5 object-contain"
+        />
+      ) : (
+        typeEmoji && <span className="text-xs sm:text-sm leading-none">{typeEmoji}</span>
+      )}
 
       {priceLabel && (
         <span className="text-[7.5px] sm:text-[8.5px] font-bold text-slate-700 leading-none">

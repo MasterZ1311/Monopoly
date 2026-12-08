@@ -1,12 +1,23 @@
 @import "tailwindcss";
 
+@theme {
+  --color-emerald-300: #F5957A;
+  --color-emerald-400: #F5957A;
+  --color-emerald-500: #EC2027;
+  --color-emerald-600: #8F1A1D;
+  --color-emerald-700: #8F1A1D;
+  --color-emerald-950: #FFFFFF;
+}
+
 :root {
-  --ui-bg: #0F172A;
-  --ui-surface: #020617;
-  --ui-accent: #10B981;
-  --board-frame: #1E293B;
-  --board-tile: #DCEAD7;
-  --board-felt: #CFE2CA;
+  --ui-bg: #000000;
+  --ui-surface: #0E0E0E;
+  --ui-accent: #EC2027;
+  --ui-accent-soft: #F5957A;
+  --ui-accent-deep: #8F1A1D;
+  --board-frame: #8F1A1D;
+  --board-tile: #FFFFFF;
+  --board-felt: #FDE8E2;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -35,13 +46,123 @@
   #root {
     height: 100%;
     background-color: var(--ui-bg);
+    color: #FFFFFF;
     accent-color: var(--ui-accent);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  :root[data-color-mode="light"] body,
+  :root[data-color-mode="light"] #root {
+    color: #000000;
   }
 
   ::selection {
     background-color: var(--ui-accent);
-    color: #020617;
+    color: #FFFFFF;
   }
+}
+
+/* Monopoly Palette Dark Mode (#000000, #FFFFFF, #EC2027, #8F1A1D, #F5957A) */
+:root[data-color-mode="dark"] .bg-\[\#0F172A\] {
+  background-color: #000000 !important;
+}
+:root[data-color-mode="dark"] .bg-slate-950,
+:root[data-color-mode="dark"] .bg-slate-950\/95,
+:root[data-color-mode="dark"] .bg-slate-950\/80,
+:root[data-color-mode="dark"] .bg-slate-950\/70,
+:root[data-color-mode="dark"] .bg-slate-950\/60,
+:root[data-color-mode="dark"] .bg-slate-950\/50,
+:root[data-color-mode="dark"] .bg-slate-950\/40 {
+  background-color: #0A0A0A !important;
+}
+:root[data-color-mode="dark"] .bg-slate-900,
+:root[data-color-mode="dark"] .bg-slate-900\/95,
+:root[data-color-mode="dark"] .bg-slate-900\/90,
+:root[data-color-mode="dark"] .bg-slate-900\/80,
+:root[data-color-mode="dark"] .bg-slate-900\/60 {
+  background-color: #121212 !important;
+}
+:root[data-color-mode="dark"] .bg-slate-800,
+:root[data-color-mode="dark"] .bg-slate-800\/90,
+:root[data-color-mode="dark"] .bg-slate-800\/80 {
+  background-color: #1C1C1C !important;
+}
+:root[data-color-mode="dark"] .border-slate-800,
+:root[data-color-mode="dark"] .border-slate-800\/80,
+:root[data-color-mode="dark"] .border-slate-700,
+:root[data-color-mode="dark"] .border-slate-700\/90,
+:root[data-color-mode="dark"] .border-slate-700\/80 {
+  border-color: #2A2A2A !important;
+}
+
+/* Monopoly Palette Light Mode (#FFFFFF, #000000, #EC2027, #8F1A1D, #F5957A) */
+:root[data-color-mode="light"] .bg-\[\#0F172A\] {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+:root[data-color-mode="light"] .bg-slate-950,
+:root[data-color-mode="light"] .bg-slate-950\/95,
+:root[data-color-mode="light"] .bg-slate-950\/80,
+:root[data-color-mode="light"] .bg-slate-950\/70,
+:root[data-color-mode="light"] .bg-slate-950\/60,
+:root[data-color-mode="light"] .bg-slate-950\/50,
+:root[data-color-mode="light"] .bg-slate-950\/40 {
+  background-color: #F4F4F4 !important;
+}
+:root[data-color-mode="light"] .bg-slate-900,
+:root[data-color-mode="light"] .bg-slate-900\/95,
+:root[data-color-mode="light"] .bg-slate-900\/90,
+:root[data-color-mode="light"] .bg-slate-900\/80,
+:root[data-color-mode="light"] .bg-slate-900\/60 {
+  background-color: #FFFFFF !important;
+}
+:root[data-color-mode="light"] .bg-slate-800,
+:root[data-color-mode="light"] .bg-slate-800\/90,
+:root[data-color-mode="light"] .bg-slate-800\/80 {
+  background-color: #EBEBEB !important;
+}
+:root[data-color-mode="light"] .hover\:bg-slate-800:hover,
+:root[data-color-mode="light"] .hover\:bg-slate-700:hover {
+  background-color: #E2E2E2 !important;
+}
+:root[data-color-mode="light"] .border-slate-800,
+:root[data-color-mode="light"] .border-slate-800\/80,
+:root[data-color-mode="light"] .border-slate-700,
+:root[data-color-mode="light"] .border-slate-700\/90,
+:root[data-color-mode="light"] .border-slate-700\/80 {
+  border-color: #DCDCDC !important;
+}
+:root[data-color-mode="light"] .text-white,
+:root[data-color-mode="light"] .text-slate-100,
+:root[data-color-mode="light"] .text-slate-200 {
+  color: #000000 !important;
+}
+:root[data-color-mode="light"] .text-slate-300 {
+  color: #222222 !important;
+}
+:root[data-color-mode="light"] .text-slate-400,
+:root[data-color-mode="light"] .text-slate-500 {
+  color: #555555 !important;
+}
+:root[data-color-mode="light"] .text-emerald-300,
+:root[data-color-mode="light"] .text-emerald-400 {
+  color: #8F1A1D !important;
+}
+:root[data-color-mode="light"] .bg-emerald-500 {
+  color: #FFFFFF !important;
+}
+:root[data-color-mode="light"] .bg-emerald-500 .text-white,
+:root[data-color-mode="dark"] .bg-emerald-500,
+:root[data-color-mode="dark"] .bg-emerald-500\/20,
+:root[data-color-mode="dark"] .bg-emerald-500\/15 {
+  --tw-ring-color: #EC2027;
+}
+:root[data-color-mode="dark"] .bg-emerald-500 {
+  color: #FFFFFF !important;
+}
+:root[data-color-mode="light"] .bg-black\/75,
+:root[data-color-mode="light"] .bg-black\/80 {
+  background-color: rgba(0, 0, 0, 0.55) !important;
 }
 
 /* Tactile press feedback */
@@ -69,7 +190,7 @@
   --spot-x: 50%;
   --spot-y: 50%;
   --spot-opacity: 0;
-  --spot-color: rgba(16, 185, 129, 0.16);
+  --spot-color: rgba(236, 32, 39, 0.16);
   --tilt-x: 0deg;
   --tilt-y: 0deg;
   transition: border-color 180ms ease, box-shadow 220ms var(--ease-out);

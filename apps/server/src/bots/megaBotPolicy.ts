@@ -300,10 +300,16 @@ function decideMegaDebt(
     return { type: 'property:mortgage', spaceIndex: mortgageCandidates[0]!.spaceIndex };
   }
 
-  // 2. Sell buildings (respecting bank pool constraints on downgrade)
+  // 2. Sell buildings (respecting even-sell rule & bank pool constraints on downgrade)
   for (const idx of MEGA_PURCHASABLE_INDICES) {
     const prop = game.properties[idx];
     if (!prop || prop.ownerId !== bot.id || prop.houses <= 0) continue;
+    const sp = getMegaSpace(idx);
+    if (sp.type !== 'CITY') continue;
+    if (settings.evenBuildRule) {
+      const maxH = Math.max(...MEGA_DISTRICTS[sp.colorGroup].map((gIdx) => game.properties[gIdx]?.houses ?? 0));
+      if (prop.houses !== maxH) continue;
+    }
     if (!settings.unlimitedBuildings) {
       if (prop.houses === 6 && game.bankHotels < 1) continue;
       if (prop.houses === 5 && game.bankHouses < 4) continue;

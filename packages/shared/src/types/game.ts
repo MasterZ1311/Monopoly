@@ -1,8 +1,9 @@
 import type { CardDefinition } from './board.js';
-import type { GameMode, PlayerId, RoomCode, RoomStatus, SpaceIndex, TokenId, TurnPhase } from './common.js';
+import type { GameMode, MegaVariant, PlayerId, RoomCode, RoomStatus, SpaceIndex, TokenId, TurnPhase } from './common.js';
 
 export interface RoomSettings {
   mode: GameMode; // 'CLASSIC' | 'MEGA', default 'CLASSIC'
+  megaVariant: MegaVariant; // 'POLYGON_81' | 'ULTIMATE_120', default 'POLYGON_81'
   maxPlayers: number; // 2..8 (Classic) or 2..12 (Mega), default 6
   isPrivate: boolean; // default true
   startingCash: number; // default 1500
@@ -26,6 +27,7 @@ export interface RoomSettings {
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   mode: 'CLASSIC',
+  megaVariant: 'POLYGON_81',
   maxPlayers: 6,
   isPrivate: true,
   startingCash: 1500,

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Gavel } from 'lucide-react';
-import { getSpace, type AuctionState, type Player, type RoomSettings } from '@monopoly/shared';
-import { COLOR_GROUP_STYLE, formatMoney, TOKEN_META } from '../../utils/tokens';
+import { type AuctionState, type Player, type RoomSettings } from '@monopoly/shared';
+import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import { getAnySpaceInfo } from '../../utils/megaTypes';
 
 interface AuctionModalProps {
   auction: AuctionState;
@@ -21,7 +22,11 @@ export function AuctionModal({
   onBid,
   onPass,
 }: AuctionModalProps) {
-  const space = getSpace(auction.spaceIndex);
+  const space = getAnySpaceInfo(
+    settings.mode,
+    settings.megaVariant ?? 'POLYGON_81',
+    auction.spaceIndex,
+  );
   const highestBidder = auction.highestBidderId
     ? players.find((p) => p.id === auction.highestBidderId)
     : null;
@@ -87,19 +92,19 @@ export function AuctionModal({
 
         {/* Property Deed Summary */}
         <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 text-center">
-          {space.type === 'PROPERTY' && (
+          {space.badgeHex && space.badgeLabel && (
             <div
               className="mx-auto mb-2 inline-block rounded-md px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider"
               style={{
-                backgroundColor: COLOR_GROUP_STYLE[space.colorGroup].hex,
-                color: COLOR_GROUP_STYLE[space.colorGroup].textHex,
+                backgroundColor: space.badgeHex,
+                color: space.badgeTextHex ?? '#FFFFFF',
               }}
             >
-              {COLOR_GROUP_STYLE[space.colorGroup].label}
+              {space.badgeLabel}
             </div>
           )}
           <div className="text-lg font-extrabold text-white">{space.name}</div>
-          {'price' in space && (
+          {space.price !== undefined && (
             <div className="text-xs text-slate-400">Face Value: {formatMoney(space.price)}</div>
           )}
         </div>

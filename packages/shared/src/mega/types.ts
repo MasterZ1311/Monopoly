@@ -208,6 +208,11 @@ export interface MegaGameState {
   consecutiveDoubles: number;
   lastRoll: MegaLastRoll | null;
   lastDrawnCard: CardDefinition | null;
+  turnDeadlineAt: number | null;
+  giftedTimeThisTurnBy: PlayerId[];
+  paused: boolean;
+  pausedAt: number | null;
+  pausedBy: PlayerId | null;
   activeMarketEvent: {
     event: MegaMarketEventDef;
     expiresAtRound: number;
@@ -250,7 +255,12 @@ export type MegaAction =
   | { type: 'jail:pay_fine' }
   | { type: 'jail:use_card'; deck: DeckType }
   | { type: 'trade:propose'; toPlayerId: PlayerId; offer: TradeBundle; request: TradeBundle; tradeId?: string }
-  | { type: 'trade:respond'; tradeId: string; decision: 'ACCEPT' | 'REJECT' | 'CANCEL' }
+  | {
+      type: 'trade:respond';
+      tradeId: string;
+      decision: 'ACCEPT' | 'REJECT' | 'CANCEL' | 'COUNTER';
+      counterOffer?: { offer: TradeBundle; request: TradeBundle };
+    }
   | { type: 'debt:pay' }
   | { type: 'debt:declare_bankruptcy' }
   | { type: 'turn:end' }
@@ -295,7 +305,11 @@ export type MegaEngineEvent =
   | { type: 'JAIL_ENTERED'; playerId: PlayerId; reason: 'SPACE' | 'CARD' | 'THREE_DOUBLES' }
   | { type: 'JAIL_EXITED'; playerId: PlayerId; method: 'DOUBLES' | 'PAY_FINE' | 'CARD' | 'FORCED_PAY' }
   | { type: 'TRADE_PROPOSED'; tradeId: string; fromPlayerId: PlayerId; toPlayerId: PlayerId }
-  | { type: 'TRADE_RESPONDED'; tradeId: string; decision: 'ACCEPT' | 'REJECT' | 'CANCEL' }
+  | {
+      type: 'TRADE_RESPONDED';
+      tradeId: string;
+      decision: 'ACCEPT' | 'REJECT' | 'CANCEL' | 'COUNTER';
+    }
   | { type: 'DEBT_CREATED'; debtorId: PlayerId; creditorId: PlayerId | 'BANK'; amountOwed: number; reason: string }
   | { type: 'DEBT_PAID'; debtorId: PlayerId; creditorId: PlayerId | 'BANK'; amount: number }
   | { type: 'PLAYER_BANKRUPT'; playerId: PlayerId; creditorId: PlayerId | 'BANK' }

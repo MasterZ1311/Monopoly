@@ -1,4 +1,4 @@
-import type { ColorGroup, MegaColorGroup, TokenId } from '@monopoly/shared';
+import type { ColorGroup, MegaColorGroup, TokenId, UltimateColorGroup } from '@monopoly/shared';
 
 export interface TokenMeta {
   id: TokenId;
@@ -50,6 +50,32 @@ export const MEGA_COLOR_GROUP_STYLE: Record<
   INNER_TIGER: { hex: '#E11D48', textHex: '#FFFFFF', short: 'TGR', label: 'VIP Tiger', ring: 'INNER' },
   INNER_SILICON: { hex: '#7C3AED', textHex: '#FFFFFF', short: 'SIL', label: 'VIP Silicon', ring: 'INNER' },
   INNER_SOVEREIGN: { hex: '#F59E0B', textHex: '#0F172A', short: 'SOV', label: 'VIP Sovereign', ring: 'INNER' },
+};
+
+export const ULTIMATE_COLOR_GROUP_STYLE: Record<
+  UltimateColorGroup,
+  { hex: string; textHex: string; short: string; label: string; track: 'OUTER' | 'MIDDLE' | 'INNER' }
+> = {
+  OUTER_PINK: { hex: '#F472B6', textHex: '#0F172A', short: 'OPK', label: 'Outer Rose', track: 'OUTER' },
+  OUTER_LIGHT_GREEN: { hex: '#86EFAC', textHex: '#0F172A', short: 'OLG', label: 'Outer Mint', track: 'OUTER' },
+  OUTER_LIGHT_YELLOW: { hex: '#FEF08A', textHex: '#0F172A', short: 'OLY', label: 'Outer Cream', track: 'OUTER' },
+  OUTER_DARK_GREEN: { hex: '#15803D', textHex: '#FFFFFF', short: 'ODG', label: 'Outer Forest', track: 'OUTER' },
+  OUTER_PLUM: { hex: '#6B21A8', textHex: '#FFFFFF', short: 'OPL', label: 'Outer Plum', track: 'OUTER' },
+  OUTER_MUSTARD: { hex: '#CA8A04', textHex: '#FFFFFF', short: 'OMS', label: 'Outer Temple', track: 'OUTER' },
+  OUTER_PEACH: { hex: '#FB923C', textHex: '#0F172A', short: 'OPC', label: 'Outer Peach', track: 'OUTER' },
+  OUTER_CRIMSON: { hex: '#B91C1C', textHex: '#FFFFFF', short: 'OCR', label: 'Outer Sunset', track: 'OUTER' },
+  BROWN: { hex: '#8B4513', textHex: '#FFFFFF', short: 'BRN', label: 'Brown', track: 'MIDDLE' },
+  LIGHT_BLUE: { hex: '#38BDF8', textHex: '#0F172A', short: 'LBL', label: 'Light Blue', track: 'MIDDLE' },
+  PINK: { hex: '#EC4899', textHex: '#FFFFFF', short: 'PNK', label: 'Pink', track: 'MIDDLE' },
+  ORANGE: { hex: '#F97316', textHex: '#FFFFFF', short: 'ORG', label: 'Orange', track: 'MIDDLE' },
+  RED: { hex: '#DC2626', textHex: '#FFFFFF', short: 'RED', label: 'Red', track: 'MIDDLE' },
+  YELLOW: { hex: '#FACC15', textHex: '#0F172A', short: 'YLW', label: 'Yellow', track: 'MIDDLE' },
+  GREEN: { hex: '#16A34A', textHex: '#FFFFFF', short: 'GRN', label: 'Green', track: 'MIDDLE' },
+  DARK_BLUE: { hex: '#1D4ED8', textHex: '#FFFFFF', short: 'DBL', label: 'Dark Blue', track: 'MIDDLE' },
+  INNER_SIENNA: { hex: '#D97706', textHex: '#FFFFFF', short: 'ISI', label: 'Inner Miami', track: 'INNER' },
+  INNER_WHITE: { hex: '#E2E8F0', textHex: '#0F172A', short: 'IWH', label: 'Inner Bay', track: 'INNER' },
+  INNER_BLACK: { hex: '#1E293B', textHex: '#FFFFFF', short: 'IBK', label: 'Inner Boston', track: 'INNER' },
+  INNER_GRAY: { hex: '#64748B', textHex: '#FFFFFF', short: 'IGR', label: 'Inner Wall St', track: 'INNER' },
 };
 
 /**

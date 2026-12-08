@@ -15,6 +15,7 @@ import {
 } from './board.js';
 import { MEGA_ACTION_CARDS, MEGA_ACTION_CARD_BY_ID, MEGA_MARKET_EVENTS } from './cards.js';
 import { MEGA_COLOR_GROUPS } from './schemas.js';
+import { proposeMegaTrade, respondMegaTrade, type MegaTradeAdapter } from './tradeHelper.js';
 import type {
   MegaAction,
   MegaActionCardId,
@@ -41,6 +42,22 @@ export interface MegaInitOptions {
 const MEGA_JAIL_INDEX = 16;
 const MEGA_VAULT_INDEX = 32;
 const MEGA_JAIL_BAIL = 250;
+
+function appendMegaLog(
+  game: MegaGameState,
+  now: number,
+  type: MegaGameState['log'][number]['type'],
+  message: string,
+  actorId?: PlayerId,
+): void {
+  game.log.push({
+    id: `mega_log_${game.log.length}_${now}`,
+    timestamp: now,
+    type,
+    actorId,
+    message,
+  });
+}
 
 function cloneMegaState(state: MegaEngineState): MegaEngineState {
   return {
@@ -230,7 +247,9 @@ export function createInitialMegaGameState(
     taxDodgeActive: false,
   }));
 
-  const turnOrder = rng.shuffle(megaPlayers.map((p) => p.id));
+  const turnOrder = settings.randomizeTurnOrder
+    ? rng.shuffle(megaPlayers.map((p) => p.id))
+    : megaPlayers.map((p) => p.id);
   const chanceDeck = rng.shuffle(CHANCE_CARDS.map((c) => c.id));
   const communityChestDeck = rng.shuffle(COMMUNITY_CHEST_CARDS.map((c) => c.id));
   const actionDeckPool: MegaActionCardId[] = [];
@@ -278,6 +297,11 @@ export function createInitialMegaGameState(
     consecutiveDoubles: 0,
     lastRoll: null,
     lastDrawnCard: null,
+    turnDeadlineAt: settings.turnTimerSeconds > 0 ? now + settings.turnTimerSeconds * 1000 : null,
+    giftedTimeThisTurnBy: [],
+    paused: false,
+    pausedAt: null,
+    pausedBy: null,
     activeMarketEvent: null,
     properties,
     stocks,
@@ -315,13 +339,16 @@ function chargeMegaPlayer(
   creditor: MegaPlayerState | 'BANK',
   amount: number,
   reason: string,
+  settings: RoomSettings,
   events: MegaEngineEvent[],
 ): boolean {
   if (amount <= 0) return true;
   if (player.cash >= amount) {
     player.cash -= amount;
     if (creditor === 'BANK') {
-      game.megaVaultPot += amount;
+      if (settings.freeParkingPot) {
+        game.megaVaultPot += amount;
+      }
     } else {
       creditor.cash += amount;
     }
@@ -366,7 +393,7 @@ export function calculateMegaRent(
   if (space.type === 'CITY') {
     if (prop.houses === 0) {
       const mono = hasDistrictMonopoly(game, players, owner, space.colorGroup);
-      rent = mono ? space.rents[0] * 2 : space.rents[0];
+      rent = mono && settings.doubleRentOnFullSet ? space.rents[0] * 2 : space.rents[0];
     } else {
       rent = space.rents[Math.min(6, prop.houses)] ?? space.rents[0];
     }
@@ -405,23 +432,24 @@ function moveMegaForward(
   game: MegaGameState,
   player: MegaPlayerState,
   steps: number,
+  settings: RoomSettings,
   events: MegaEngineEvent[],
 ): void {
   const ring = getRingForIndex(player.position);
   if (ring === 'OUTER_HEPTAGON') {
     const raw = player.position + steps;
-    const nextPos = raw % 56;
+    const nextPos = ((raw % 56) + 56) % 56;
     const passedGo = raw >= 56;
     player.position = nextPos;
     if (passedGo) {
-      const amount = nextPos === 0 ? 1000 : 500;
+      const amount = nextPos === 0 && settings.doubleGoOnExactLanding ? 1000 : 500;
       player.cash += amount;
       events.push({ type: 'MEGA_LAP_BONUS', playerId: player.id, ring, amount });
     }
   } else {
     const rel = player.position - 56;
     const raw = rel + steps;
-    const nextPos = 56 + (raw % 25);
+    const nextPos = 56 + (((raw % 25) + 25) % 25);
     const passedAlpha = raw >= 25;
     player.position = nextPos;
     if (passedAlpha) {
@@ -499,6 +527,7 @@ function resolveMegaSpace(
       player.cash += pot;
       game.megaVaultPot = 1000;
       events.push({ type: 'MEGA_VAULT_WON', playerId: player.id, amount: pot });
+      appendMegaLog(game, now, 'CARD', `${player.name} won $${pot} from the Mega Vault`, player.id);
       game.phase = 'TURN_END_READY';
       return;
     }
@@ -508,6 +537,7 @@ function resolveMegaSpace(
       player.jailTurns = 0;
       game.consecutiveDoubles = 0;
       events.push({ type: 'JAIL_ENTERED', playerId: player.id, reason: 'SPACE' });
+      appendMegaLog(game, now, 'JAIL', `${player.name} was sent to Mega Jail`, player.id);
       game.phase = 'TURN_END_READY';
       return;
     }
@@ -515,12 +545,18 @@ function resolveMegaSpace(
       if (player.taxDodgeActive) {
         player.taxDodgeActive = false;
         events.push({ type: 'TAX_PAID', playerId: player.id, spaceIndex, amount: 0 });
+        appendMegaLog(game, now, 'SYSTEM', `${player.name} dodged ${space.name}`, player.id);
         game.phase = 'TURN_END_READY';
         return;
       }
-      const amount = game.activeMarketEvent?.event.id === 'TAX_HOLIDAY' ? 0 : space.amount;
-      if (chargeMegaPlayer(game, player, 'BANK', amount, space.name, events)) {
+      const baseTax =
+        space.index === 54
+          ? Math.round(space.amount * (settings.luxuryTaxAmount / 100))
+          : space.amount;
+      const amount = game.activeMarketEvent?.event.id === 'TAX_HOLIDAY' ? 0 : baseTax;
+      if (chargeMegaPlayer(game, player, 'BANK', amount, space.name, settings, events)) {
         events.push({ type: 'TAX_PAID', playerId: player.id, spaceIndex, amount });
+        appendMegaLog(game, now, 'SYSTEM', `${player.name} paid $${amount} for ${space.name}`, player.id);
         game.phase = 'TURN_END_READY';
       }
       return;
@@ -552,6 +588,13 @@ function resolveMegaSpace(
         deck.push(cardId);
       }
       game.lastDrawnCard = card;
+      appendMegaLog(
+        game,
+        now,
+        'CARD',
+        `${player.name} drew ${isChance ? 'Chance' : 'Community Chest'}: ${card.text}`,
+        player.id,
+      );
       if (card.effect.kind === 'GET_OUT_OF_JAIL_FREE') {
         if (isChance) player.getOutOfJailChance = true;
         else player.getOutOfJailChest = true;
@@ -565,13 +608,79 @@ function resolveMegaSpace(
         if (card.effect.amount >= 0) {
           player.cash += card.effect.amount * 2;
         } else {
-          chargeMegaPlayer(game, player, 'BANK', -card.effect.amount * 2, card.text, events);
+          chargeMegaPlayer(game, player, 'BANK', -card.effect.amount * 2, card.text, settings, events);
           if (game.phase === 'DEBT_RESOLUTION') return;
         }
-      } else if (card.effect.kind === 'MOVE_TO' && card.effect.targetIndex === 0) {
-        player.position = 0;
-        player.cash += 500;
-        events.push({ type: 'MEGA_LAP_BONUS', playerId: player.id, ring: 'OUTER_HEPTAGON', amount: 500 });
+      } else if (card.effect.kind === 'EACH_PLAYER_DELTA') {
+        const others = getActiveMegaPlayers(players, game.turnOrder).filter((p) => p.id !== player.id);
+        const perPlayer = Math.abs(card.effect.amountPerPlayer) * 2;
+        if (card.effect.amountPerPlayer >= 0) {
+          for (const other of others) {
+            const paid = Math.min(other.cash, perPlayer);
+            other.cash -= paid;
+            player.cash += paid;
+          }
+        } else {
+          const totalOwed = perPlayer * others.length;
+          if (player.cash >= totalOwed) {
+            player.cash -= totalOwed;
+            for (const other of others) other.cash += perPlayer;
+          } else {
+            chargeMegaPlayer(game, player, 'BANK', totalOwed, card.text, settings, events);
+            if (game.phase === 'DEBT_RESOLUTION') return;
+          }
+        }
+      } else if (card.effect.kind === 'REPAIRS') {
+        let totalRepairs = 0;
+        for (const prop of Object.values(game.properties)) {
+          if (prop.ownerId !== player.id) continue;
+          if (prop.houses >= 5) totalRepairs += card.effect.perHotel * 2;
+          else totalRepairs += prop.houses * card.effect.perHouse * 2;
+        }
+        if (totalRepairs > 0) {
+          chargeMegaPlayer(game, player, 'BANK', totalRepairs, card.text, settings, events);
+          if (game.phase === 'DEBT_RESOLUTION') return;
+        }
+      } else if (card.effect.kind === 'MOVE_TO') {
+        const mappedTarget =
+          card.effect.targetIndex === 0
+            ? 0
+            : Math.min(55, Math.round((card.effect.targetIndex / 40) * 56));
+        if (card.effect.collectGoIfPassed && getRingForIndex(player.position) === 'OUTER_HEPTAGON' && mappedTarget <= player.position) {
+          const goBonus = mappedTarget === 0 && settings.doubleGoOnExactLanding ? 1000 : 500;
+          player.cash += goBonus;
+          events.push({ type: 'MEGA_LAP_BONUS', playerId: player.id, ring: 'OUTER_HEPTAGON', amount: goBonus });
+        }
+        player.position = mappedTarget;
+        resolveMegaSpace(game, players, player, mappedTarget, diceTotal, rng, settings, now, events);
+        return;
+      } else if (card.effect.kind === 'MOVE_RELATIVE') {
+        const ring = getRingForIndex(player.position);
+        if (ring === 'OUTER_HEPTAGON') {
+          player.position = (((player.position + card.effect.delta) % 56) + 56) % 56;
+        } else {
+          const rel = player.position - 56;
+          player.position = 56 + ((((rel + card.effect.delta) % 25) + 25) % 25);
+        }
+        resolveMegaSpace(game, players, player, player.position, diceTotal, rng, settings, now, events);
+        return;
+      } else if (card.effect.kind === 'MOVE_NEAREST') {
+        const ring = getRingForIndex(player.position);
+        const candidates =
+          card.effect.targetType === 'RAILROAD'
+            ? [...MEGA_TRANSIT_HUB_INDICES, ...MEGA_INNER_HUB_INDICES]
+            : MEGA_UTILITY_INDICES;
+        const sameRing = candidates.filter((idx) => getRingForIndex(idx) === ring);
+        const pool = sameRing.length > 0 ? sameRing : candidates;
+        const nextIdx =
+          pool.find((idx) => idx > player.position) ?? pool[0] ?? player.position;
+        if (nextIdx <= player.position && ring === 'OUTER_HEPTAGON' && getRingForIndex(nextIdx) === 'OUTER_HEPTAGON') {
+          player.cash += 500;
+          events.push({ type: 'MEGA_LAP_BONUS', playerId: player.id, ring: 'OUTER_HEPTAGON', amount: 500 });
+        }
+        player.position = nextIdx;
+        resolveMegaSpace(game, players, player, nextIdx, diceTotal, rng, settings, now, events);
+        return;
       }
       game.phase = 'TURN_END_READY';
       return;
@@ -598,7 +707,7 @@ function resolveMegaSpace(
       if (player.rentShieldActive) player.rentShieldActive = false;
 
       if (rent > 0) {
-        if (chargeMegaPlayer(game, player, owner, rent, `Rent on ${space.name}`, events)) {
+        if (chargeMegaPlayer(game, player, owner, rent, `Rent on ${space.name}`, settings, events)) {
           events.push({
             type: 'RENT_PAID',
             fromPlayerId: player.id,
@@ -606,6 +715,7 @@ function resolveMegaSpace(
             spaceIndex,
             amount: rent,
           });
+          appendMegaLog(game, now, 'RENT', `${player.name} paid $${rent} rent to ${owner.name} on ${space.name}`, player.id);
           game.phase = 'TURN_END_READY';
         }
       } else {
@@ -688,7 +798,7 @@ export function applyMegaAction(
           player.inJail = false;
           player.jailTurns = 0;
           const fromPos = player.position;
-          moveMegaForward(game, player, d1 + d2, events);
+          moveMegaForward(game, player, d1 + d2, settings, events);
           events.push({ type: 'JAIL_EXITED', playerId, method: 'DOUBLES' });
           events.push({
             type: 'MEGA_DICE_ROLLED',
@@ -716,7 +826,7 @@ export function applyMegaAction(
         // 3rd failed roll -> forced pay $250
         player.inJail = false;
         player.jailTurns = 0;
-        if (!chargeMegaPlayer(game, player, 'BANK', MEGA_JAIL_BAIL, 'Forced Jail bail ($250)', events)) {
+        if (!chargeMegaPlayer(game, player, 'BANK', MEGA_JAIL_BAIL, 'Forced Jail bail ($250)', settings, events)) {
           events.push({
             type: 'MEGA_DICE_ROLLED',
             playerId,
@@ -727,7 +837,7 @@ export function applyMegaAction(
           return { ok: true, game, players, events };
         }
         const fromPos = player.position;
-        moveMegaForward(game, player, d1 + d2, events);
+        moveMegaForward(game, player, d1 + d2, settings, events);
         events.push({ type: 'JAIL_EXITED', playerId, method: 'FORCED_PAY' });
         events.push({
           type: 'MEGA_DICE_ROLLED',
@@ -768,7 +878,7 @@ export function applyMegaAction(
       }
 
       const fromPos = player.position;
-      moveMegaForward(game, player, totalSteps, events);
+      moveMegaForward(game, player, totalSteps, settings, events);
 
       if (megaDie === 'BUS_TICKET' && player.busTickets < 3) {
         player.busTickets += 1;
@@ -896,7 +1006,7 @@ export function applyMegaAction(
           return fail('RULE_VIOLATION', 'Bus Ticket steps must be 1..6');
         }
         player.busTickets -= 1;
-        moveMegaForward(game, player, action.targetSteps, events);
+        moveMegaForward(game, player, action.targetSteps, settings, events);
         events.push({ type: 'MEGA_BUS_TICKET_USED', playerId, toPos: player.position });
         resolveMegaSpace(
           game,
@@ -935,6 +1045,7 @@ export function applyMegaAction(
       prop.ownerId = playerId;
       game.phase = 'TURN_END_READY';
       events.push({ type: 'PROPERTY_BOUGHT', playerId, spaceIndex: space.index, price: space.price });
+      appendMegaLog(game, now, 'BUY', `${player.name} bought ${space.name} for $${space.price}`, playerId);
       checkMegaWinConditions(game, players, events);
       return { ok: true, game, players, events };
     }
@@ -1278,6 +1389,14 @@ export function applyMegaAction(
       if (!prop || prop.ownerId !== playerId || prop.houses <= 0) {
         return fail('RULE_VIOLATION', 'No buildings to sell');
       }
+      if (settings.evenBuildRule) {
+        const maxH = Math.max(
+          ...MEGA_DISTRICTS[space.colorGroup].map((idx) => game.properties[idx]?.houses ?? 0),
+        );
+        if (prop.houses !== maxH) {
+          return fail('RULE_VIOLATION', 'Even-build rule violation: sell from tallest city first');
+        }
+      }
       if (prop.houses === 6) {
         if (!settings.unlimitedBuildings) {
           if (game.bankHotels < 1) return fail('RULE_VIOLATION', 'No hotels to downgrade skyscraper');
@@ -1359,10 +1478,13 @@ export function applyMegaAction(
       if (!player.inJail) return fail('RULE_VIOLATION', 'Not in Jail');
       if (player.cash < MEGA_JAIL_BAIL) return fail('INSUFFICIENT_FUNDS', 'Need $250 for Mega Jail bail');
       player.cash -= MEGA_JAIL_BAIL;
-      game.megaVaultPot += MEGA_JAIL_BAIL;
+      if (settings.freeParkingPot) {
+        game.megaVaultPot += MEGA_JAIL_BAIL;
+      }
       player.inJail = false;
       player.jailTurns = 0;
       events.push({ type: 'JAIL_EXITED', playerId, method: 'PAY_FINE' });
+      appendMegaLog(game, now, 'JAIL', `${player.name} paid $${MEGA_JAIL_BAIL} Jail bail`, playerId);
       return { ok: true, game, players, events };
     }
 
@@ -1394,7 +1516,9 @@ export function applyMegaAction(
       const debt = game.debt;
       debtor.cash -= debt.amountOwed;
       if (debt.creditorId === 'BANK') {
-        game.megaVaultPot += debt.amountOwed;
+        if (settings.freeParkingPot) {
+          game.megaVaultPot += debt.amountOwed;
+        }
       } else {
         const cred = getMegaPlayer(players, debt.creditorId);
         if (cred && !cred.bankrupt) cred.cash += debt.amountOwed;
@@ -1452,60 +1576,71 @@ export function applyMegaAction(
         game.currentPlayerId = nextId;
         game.turnNumber += 1;
         game.consecutiveDoubles = 0;
+        game.giftedTimeThisTurnBy = [];
+        game.turnDeadlineAt =
+          settings.turnTimerSeconds > 0 ? now + settings.turnTimerSeconds * 1000 : null;
         game.phase = 'PRE_ROLL';
       } else {
         game.phase = 'TURN_END_READY';
       }
+      appendMegaLog(game, now, 'BANKRUPT', `${debtor.name} declared bankruptcy`, playerId);
       return { ok: true, game, players, events };
     }
 
     case 'trade:propose':
     case 'trade:respond': {
-      // Simplified trade support for Mega properties/cash
-      if (game.phase === 'AUCTION' || game.phase === 'GAME_OVER') {
-        return fail('INVALID_PHASE', 'Cannot trade right now');
-      }
+      const megaTradeAdapter: MegaTradeAdapter = {
+        normalizeIndex: (idx) => idx,
+        getSpaceName: (idx) => getMegaSpace(idx).name,
+        getMortgageValue: (idx) => {
+          const s = getMegaSpace(idx);
+          return s.type === 'CITY' || s.type === 'TRANSIT_HUB' || s.type === 'UTILITY'
+            ? s.mortgageValue
+            : 0;
+        },
+        hasGroupBuildings: (idx) => {
+          const s = getMegaSpace(idx);
+          return s.type === 'CITY' && districtHasBuildings(game, s.colorGroup);
+        },
+      };
       if (action.type === 'trade:propose') {
-        const fromP = getMegaPlayer(players, playerId);
-        const toP = getMegaPlayer(players, action.toPlayerId);
-        if (!fromP || fromP.bankrupt || !toP || toP.bankrupt) {
-          return fail('RULE_VIOLATION', 'Both players must be active');
-        }
         const tradeId = action.tradeId ?? `mtrade_${game.turnNumber}_${game.activeTrades.length}_${now}`;
-        game.activeTrades.push({
-          id: tradeId,
+        const res = proposeMegaTrade(
+          game,
+          players,
+          playerId,
+          action.toPlayerId,
+          action.offer,
+          action.request,
+          tradeId,
+          now,
+          megaTradeAdapter,
+        );
+        if (!res.ok) return fail(res.code, res.message);
+        events.push({
+          type: 'TRADE_PROPOSED',
+          tradeId: res.tradeId,
           fromPlayerId: playerId,
           toPlayerId: action.toPlayerId,
-          offer: action.offer,
-          request: action.request,
-          status: 'PENDING',
-          createdAt: now,
         });
-        events.push({ type: 'TRADE_PROPOSED', tradeId, fromPlayerId: playerId, toPlayerId: action.toPlayerId });
         return { ok: true, game, players, events };
       } else {
-        const trade = game.activeTrades.find((t) => t.id === action.tradeId && t.status === 'PENDING');
-        if (!trade) return fail('RULE_VIOLATION', 'Pending trade not found');
-        if (action.decision === 'CANCEL') {
-          if (trade.fromPlayerId !== playerId) return fail('RULE_VIOLATION', 'Only proposer can cancel');
-          trade.status = 'CANCELLED';
-          events.push({ type: 'TRADE_RESPONDED', tradeId: trade.id, decision: 'CANCEL' });
-          return { ok: true, game, players, events };
-        }
-        if (trade.toPlayerId !== playerId) return fail('RULE_VIOLATION', 'Only recipient can respond');
-        if (action.decision === 'REJECT') {
-          trade.status = 'REJECTED';
-          events.push({ type: 'TRADE_RESPONDED', tradeId: trade.id, decision: 'REJECT' });
-          return { ok: true, game, players, events };
-        }
-        const fromP = getMegaPlayer(players, trade.fromPlayerId)!;
-        const toP = getMegaPlayer(players, trade.toPlayerId)!;
-        fromP.cash = fromP.cash - trade.offer.cash + trade.request.cash;
-        toP.cash = toP.cash - trade.request.cash + trade.offer.cash;
-        for (const idx of trade.offer.propertyIndices) game.properties[idx]!.ownerId = toP.id;
-        for (const idx of trade.request.propertyIndices) game.properties[idx]!.ownerId = fromP.id;
-        trade.status = 'ACCEPTED';
-        events.push({ type: 'TRADE_RESPONDED', tradeId: trade.id, decision: 'ACCEPT' });
+        const res = respondMegaTrade(
+          game,
+          players,
+          playerId,
+          action.tradeId,
+          action.decision,
+          now,
+          megaTradeAdapter,
+          action.counterOffer,
+        );
+        if (!res.ok) return fail(res.code, res.message);
+        events.push({
+          type: 'TRADE_RESPONDED',
+          tradeId: res.tradeId,
+          decision: res.decision ?? action.decision,
+        });
         return { ok: true, game, players, events };
       }
     }
@@ -1517,6 +1652,8 @@ export function applyMegaAction(
       const currentPlayer = getMegaPlayer(players, playerId)!;
       if (game.lastRoll?.isDoubles && !currentPlayer.inJail && game.consecutiveDoubles > 0) {
         game.phase = 'PRE_ROLL';
+        game.turnDeadlineAt =
+          settings.turnTimerSeconds > 0 ? now + settings.turnTimerSeconds * 1000 : null;
         return { ok: true, game, players, events };
       }
 
@@ -1556,11 +1693,15 @@ export function applyMegaAction(
             expiresAtRound: game.roundNumber + ev.durationRounds - 1,
           };
           events.push({ type: 'MEGA_MARKET_EVENT', event: ev, roundNumber: game.roundNumber });
+          appendMegaLog(game, now, 'SYSTEM', `Market Event: ${ev.name} — ${ev.description}`);
         }
       }
 
       game.consecutiveDoubles = 0;
       game.lastRoll = null;
+      game.giftedTimeThisTurnBy = [];
+      game.turnDeadlineAt =
+        settings.turnTimerSeconds > 0 ? now + settings.turnTimerSeconds * 1000 : null;
       game.phase = 'PRE_ROLL';
 
       events.push({

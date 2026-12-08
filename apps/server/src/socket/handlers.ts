@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { z } from 'zod';
 import {
+  AnyBoardSpaceIndexSchema,
   AuctionBidPayloadSchema,
   ChatSendPayloadSchema,
   ChooseIncomeTaxPayloadSchema,
@@ -16,19 +17,19 @@ import {
   LobbyToggleReadyPayloadSchema,
   LobbyTransferHostPayloadSchema,
   LobbyUpdateSettingsPayloadSchema,
-  MegaBuildDepotSchema,
-  MegaBuildSkyscraperSchema,
-  MegaBuyStockSchema,
+  MegaColorGroupSchema,
   MegaChooseRingBridgeSchema,
   MegaPlayActionCardSchema,
-  MegaSpaceIndexSchema,
-  MegaTeleportTriplesSchema,
-  MegaUseBusTicketSchema,
   RoomJoinPayloadSchema,
   RoomReactionPayloadSchema,
   RoomRejoinPayloadSchema,
   RoomSpectatePayloadSchema,
   TimerGiftTimePayloadSchema,
+  UltimateChooseBirthdayGiftSchema,
+  UltimateChooseTrackSwitchSchema,
+  UltimateColorGroupSchema,
+  UltimatePickAuctionSpaceSchema,
+  UltimateUseSubwaySchema,
   createActionEnvelopeSchema,
   type AckResponse,
   type ActionEnvelope,
@@ -41,14 +42,19 @@ import {
   type PublicRoomView,
   type RoomCode,
   type RoomState,
+  type UltimateAction,
+  type UltimateEngineEvent,
 } from '@monopoly/shared';
 import type { RoomBroadcastCallbacks, RoomManager } from '../rooms/RoomManager.js';
 import {
   isMegaGame,
+  isPolygonMegaGame,
+  isUltimateGame,
   sanitizeGameForClient,
   sanitizeMegaGameForClient,
   sanitizePlayersForClient,
   sanitizeRoomForClient,
+  sanitizeUltimateGameForClient,
 } from './sanitize.js';
 
 interface SocketAuthData {
@@ -104,9 +110,10 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
     },
     onStateSync(code: RoomCode, room: RoomState): void {
       if (!room.game) return;
-      if (isMegaGame(room.game)) {
-        const megaGame = room.game;
-        const sanitizedGame = sanitizeMegaGameForClient(megaGame);
+      if (isUltimateGame(room.game) || isPolygonMegaGame(room.game)) {
+        const sanitizedGame = isUltimateGame(room.game)
+          ? sanitizeUltimateGameForClient(room.game)
+          : sanitizeMegaGameForClient(room.game);
         void io
           .in(code)
           .fetchSockets()
@@ -132,7 +139,7 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
     onEngineEvents(
       code: RoomCode,
       room: RoomState,
-      events: Array<EngineEvent | MegaEngineEvent>,
+      events: Array<EngineEvent | MegaEngineEvent | UltimateEngineEvent>,
     ): void {
       for (const evt of events) {
         switch (evt.type) {
@@ -154,6 +161,29 @@ export function createSocketBroadcastCallbacks(io: Server): RoomBroadcastCallbac
               fromPos: evt.fromPos,
               toPos: evt.toPos,
             });
+            break;
+          case 'ULTIMATE_DICE_ROLLED':
+            io.to(code).emit('mega:dice_rolled', {
+              playerId: evt.playerId,
+              roll: evt.roll,
+              fromPos: evt.fromPos,
+              toPos: evt.toPos,
+            });
+            io.to(code).emit('ultimate:dice_rolled', {
+              playerId: evt.playerId,
+              roll: evt.roll,
+              fromPos: evt.fromPos,
+              toPos: evt.toPos,
+            });
+            break;
+          case 'ULTIMATE_TRACK_SWITCHED':
+            io.to(code).emit('ultimate:track_switched', evt);
+            break;
+          case 'ULTIMATE_SQUEEZE_PLAY':
+            io.to(code).emit('ultimate:squeeze_play', evt);
+            break;
+          case 'ULTIMATE_ROLL_THREE_PAYOUT':
+            io.to(code).emit('ultimate:roll_three_payout', evt);
             break;
           case 'MEGA_ACTION_CARD_DRAWN':
             void io
@@ -492,10 +522,10 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
     // Gameplay Intents (ActionEnvelope)
     // -------------------------------------------------------------------------
 
-    const FlexSpaceIndexPayloadSchema = z.object({ spaceIndex: MegaSpaceIndexSchema });
+    const FlexSpaceIndexPayloadSchema = z.object({ spaceIndex: AnyBoardSpaceIndexSchema });
     const FlexTradeBundleSchema = z.object({
       cash: z.number().int().min(0),
-      propertyIndices: z.array(MegaSpaceIndexSchema),
+      propertyIndices: z.array(AnyBoardSpaceIndexSchema),
       getOutOfJailChance: z.boolean(),
       getOutOfJailChest: z.boolean(),
     });
@@ -518,7 +548,7 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
     function bindGameIntent<T extends z.ZodTypeAny>(
       eventName: string,
       payloadSchema: T,
-      toAction: (payload: z.infer<T>) => GameAction | MegaAction,
+      toAction: (payload: z.infer<T>) => GameAction | MegaAction | UltimateAction,
     ): void {
       const envelopeSchema = createActionEnvelopeSchema(payloadSchema);
       socket.on(eventName, async (rawEnvelope: unknown, ack?: unknown) => {
@@ -602,37 +632,79 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
     }));
     bindGameIntent('turn:end', EmptyPayloadSchema, () => ({ type: 'turn:end' }));
 
-    // Mega Mode intents
+    const FlexUseBusTicketSchema = z
+      .object({
+        targetSteps: z.number().int().min(1).max(6).optional(),
+        targetHubIndex: AnyBoardSpaceIndexSchema.optional(),
+      })
+      .refine((d) => d.targetSteps !== undefined || d.targetHubIndex !== undefined, {
+        message: 'Must specify targetSteps or targetHubIndex',
+      });
+    const FlexTeleportTriplesSchema = z.object({
+      targetSpaceIndex: AnyBoardSpaceIndexSchema,
+    });
+    const FlexBuildSkyscraperSchema = z.object({
+      spaceIndex: AnyBoardSpaceIndexSchema,
+    });
+    const FlexBuildDepotSchema = z.object({
+      spaceIndex: AnyBoardSpaceIndexSchema,
+    });
+    const FlexBuyStockSchema = z.object({
+      colorGroup: z.union([MegaColorGroupSchema, UltimateColorGroupSchema]),
+    });
+    const FlexPlayActionCardSchema = MegaPlayActionCardSchema.extend({
+      targetSpaceIndex: AnyBoardSpaceIndexSchema.optional(),
+    });
+
+    // Mega Mode intents (shared by POLYGON_81 and ULTIMATE_120)
     bindGameIntent('mega:choose_ring_bridge', MegaChooseRingBridgeSchema, (p) => ({
       type: 'mega:choose_ring_bridge',
       cross: p.cross,
     }));
-    bindGameIntent('mega:use_bus_ticket', MegaUseBusTicketSchema, (p) => ({
+    bindGameIntent('mega:use_bus_ticket', FlexUseBusTicketSchema, (p) => ({
       type: 'mega:use_bus_ticket',
       targetSteps: p.targetSteps,
       targetHubIndex: p.targetHubIndex,
     }));
-    bindGameIntent('mega:teleport_triples', MegaTeleportTriplesSchema, (p) => ({
+    bindGameIntent('mega:teleport_triples', FlexTeleportTriplesSchema, (p) => ({
       type: 'mega:teleport_triples',
       targetSpaceIndex: p.targetSpaceIndex,
     }));
-    bindGameIntent('mega:build_skyscraper', MegaBuildSkyscraperSchema, (p) => ({
+    bindGameIntent('mega:build_skyscraper', FlexBuildSkyscraperSchema, (p) => ({
       type: 'mega:build_skyscraper',
       spaceIndex: p.spaceIndex,
     }));
-    bindGameIntent('mega:build_depot', MegaBuildDepotSchema, (p) => ({
+    bindGameIntent('mega:build_depot', FlexBuildDepotSchema, (p) => ({
       type: 'mega:build_depot',
       spaceIndex: p.spaceIndex,
     }));
-    bindGameIntent('mega:buy_stock', MegaBuyStockSchema, (p) => ({
+    bindGameIntent('mega:buy_stock', FlexBuyStockSchema, (p) => ({
       type: 'mega:buy_stock',
       colorGroup: p.colorGroup,
-    }));
-    bindGameIntent('mega:play_action_card', MegaPlayActionCardSchema, (p) => ({
+    }) as MegaAction | UltimateAction);
+    bindGameIntent('mega:play_action_card', FlexPlayActionCardSchema, (p) => ({
       type: 'mega:play_action_card',
       instanceId: p.instanceId,
       targetPlayerId: p.targetPlayerId,
       targetSpaceIndex: p.targetSpaceIndex,
+    }));
+
+    // Ultimate 120-space specific intents
+    bindGameIntent('ultimate:choose_track_switch', UltimateChooseTrackSwitchSchema, (p) => ({
+      type: 'ultimate:choose_track_switch',
+      targetTrack: p.targetTrack,
+    }));
+    bindGameIntent('ultimate:use_subway', UltimateUseSubwaySchema, (p) => ({
+      type: 'ultimate:use_subway',
+      targetSpaceIndex: p.targetSpaceIndex,
+    }));
+    bindGameIntent('ultimate:pick_auction_space', UltimatePickAuctionSpaceSchema, (p) => ({
+      type: 'ultimate:pick_auction_space',
+      spaceIndex: p.spaceIndex,
+    }));
+    bindGameIntent('ultimate:choose_birthday_gift', UltimateChooseBirthdayGiftSchema, (p) => ({
+      type: 'ultimate:choose_birthday_gift',
+      choice: p.choice,
     }));
 
     const giftTimeEnvelopeSchema = createActionEnvelopeSchema(TimerGiftTimePayloadSchema);

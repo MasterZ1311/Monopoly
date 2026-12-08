@@ -2,34 +2,51 @@ import { useState, type FormEvent } from 'react';
 import {
   Building2,
   Bus,
+  Handshake,
   MessageSquare,
   Send,
   Sparkles,
+  TrainFront,
   TrendingUp,
 } from 'lucide-react';
 import {
   MEGA_DISTRICTS,
   MEGA_TRANSIT_HUB_INDICES,
+  ULTIMATE_BOARD_SPACES,
+  ULTIMATE_COLOR_GROUP_LIST,
+  ULTIMATE_RAILROAD_DEED_INDICES,
   getMegaSpace,
+  getUltimateSpace,
   type MegaColorGroup,
   type MegaPlayerState,
   type SpaceIndex,
+  type UltimatePlayerState,
 } from '@monopoly/shared';
 import type { ChatMessage } from '../../store/roomStore';
-import type { PublicMegaGameView } from '../../utils/megaTypes';
-import { MEGA_COLOR_GROUP_STYLE, formatMoney } from '../../utils/tokens';
+import {
+  getAnySpaceInfo,
+  type PublicMegaGameView,
+  type PublicUltimateGameView,
+} from '../../utils/megaTypes';
+import {
+  MEGA_COLOR_GROUP_STYLE,
+  ULTIMATE_COLOR_GROUP_STYLE,
+  formatMoney,
+} from '../../utils/tokens';
 
 interface MegaRightSidebarProps {
-  game: PublicMegaGameView;
-  players: MegaPlayerState[];
+  game: PublicMegaGameView | PublicUltimateGameView;
+  players: Array<MegaPlayerState | UltimatePlayerState>;
   youPlayerId: string | null;
   selectedSpaceIndex: SpaceIndex | null;
   chatMessages: ChatMessage[];
+  chatEnabled?: boolean;
   onIntent: (event: string, payload?: Record<string, unknown>) => Promise<boolean>;
   onSendChat: (text: string) => Promise<boolean>;
+  onOpenTrade: () => void;
 }
 
-const DISTRICT_KEYS = Object.keys(MEGA_DISTRICTS) as MegaColorGroup[];
+const MEGA_DISTRICT_KEYS = Object.keys(MEGA_DISTRICTS) as MegaColorGroup[];
 
 export function MegaRightSidebar({
   game,
@@ -37,18 +54,33 @@ export function MegaRightSidebar({
   youPlayerId,
   selectedSpaceIndex,
   chatMessages,
+  chatEnabled = true,
   onIntent,
   onSendChat,
+  onOpenTrade,
 }: MegaRightSidebarProps) {
+  const isUltimate = 'variant' in game && game.variant === 'ULTIMATE_120';
+  const megaVariant = isUltimate ? 'ULTIMATE_120' : 'POLYGON_81';
+
   const [tab, setTab] = useState<'deeds' | 'stocks' | 'cards' | 'log'>('deeds');
   const [chatFilter, setChatFilter] = useState<'all' | 'log' | 'team'>('all');
   const [chatText, setChatText] = useState('');
   const [busSteps, setBusSteps] = useState(3);
   const [targetCityIdx, setTargetCityIdx] = useState<number>(1);
+  const [subwayTargetIdx, setSubwayTargetIdx] = useState<number>(58);
 
   const you = players.find((p) => p.id === youPlayerId) ?? null;
+  const ultYou = isUltimate && you ? (you as UltimatePlayerState) : null;
+  const polyGame = !isUltimate ? (game as PublicMegaGameView) : null;
   const isMyTurn = Boolean(you && game.currentPlayerId === you.id);
-  const selectedSpace = selectedSpaceIndex !== null ? getMegaSpace(selectedSpaceIndex) : null;
+  const selectedInfo =
+    selectedSpaceIndex !== null ? getAnySpaceInfo('MEGA', megaVariant, selectedSpaceIndex) : null;
+  const selectedRaw =
+    selectedSpaceIndex !== null
+      ? isUltimate
+        ? getUltimateSpace(selectedSpaceIndex)
+        : getMegaSpace(selectedSpaceIndex)
+      : null;
 
   const myProperties = you
     ? Object.values(game.properties).filter((p) => p.ownerId === you.id)
@@ -57,10 +89,13 @@ export function MegaRightSidebar({
   const opponentUnimprovedCities = you
     ? Object.values(game.properties).filter((p) => {
         if (!p.ownerId || p.ownerId === you.id || p.houses > 0) return false;
-        const sp = getMegaSpace(p.spaceIndex);
-        return sp.type === 'CITY';
+        if (isUltimate) return getUltimateSpace(p.spaceIndex).type === 'STREET';
+        return getMegaSpace(p.spaceIndex).type === 'CITY';
       })
     : [];
+
+  const stockGroupKeys = isUltimate ? ULTIMATE_COLOR_GROUP_LIST : MEGA_DISTRICT_KEYS;
+  const hubTargets = isUltimate ? ULTIMATE_RAILROAD_DEED_INDICES : MEGA_TRANSIT_HUB_INDICES;
 
   const handleChatSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -121,28 +156,46 @@ export function MegaRightSidebar({
         {/* DEEDS TAB */}
         {tab === 'deeds' && (
           <>
-            {selectedSpace && (
+            {you && (
+              <button
+                type="button"
+                onClick={onOpenTrade}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
+              >
+                <Handshake className="h-3.5 w-3.5" />
+                Open Trade Center ({game.activeTrades.filter((t) => t.status === 'PENDING').length} pending)
+              </button>
+            )}
+
+            {selectedInfo && selectedRaw && (
               <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-2.5 space-y-1">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  Space #{selectedSpace.index} · {selectedSpace.ring === 'INNER_PENTAGON' ? 'VIP Pentagon' : 'Outer Heptagon'}
+                  Space #{selectedInfo.index} ·{' '}
+                  {'track' in selectedRaw
+                    ? `${selectedRaw.track} Track`
+                    : selectedRaw.ring === 'INNER_PENTAGON'
+                      ? 'VIP Pentagon'
+                      : 'Outer Heptagon'}
                 </div>
-                <div className="text-sm font-bold text-white">{selectedSpace.name}</div>
-                {'price' in selectedSpace && (
+                <div className="text-sm font-bold text-white">{selectedInfo.name}</div>
+                {selectedInfo.price !== undefined && selectedInfo.mortgageValue !== undefined && (
                   <div className="text-[11px] text-emerald-400">
-                    Price: {formatMoney(selectedSpace.price)} · Mortgage: {formatMoney(selectedSpace.mortgageValue)}
+                    Price: {formatMoney(selectedInfo.price)} · Mortgage: {formatMoney(selectedInfo.mortgageValue)}
                   </div>
                 )}
               </div>
             )}
 
             {myProperties.length === 0 ? (
-              <p className="text-center text-slate-500 py-6">You own 0 Mega properties.</p>
+              <p className="text-center text-slate-500 py-6">
+                You own 0 {isUltimate ? 'Ultimate' : 'Mega'} properties.
+              </p>
             ) : (
               myProperties.map((prop) => {
-                const sp = getMegaSpace(prop.spaceIndex);
-                const isCity = sp.type === 'CITY';
-                const isHub = sp.type === 'TRANSIT_HUB';
-                const style = isCity ? MEGA_COLOR_GROUP_STYLE[sp.colorGroup] : null;
+                const spInfo = getAnySpaceInfo('MEGA', megaVariant, prop.spaceIndex);
+                const raw = isUltimate ? getUltimateSpace(prop.spaceIndex) : getMegaSpace(prop.spaceIndex);
+                const isBuildable = raw.type === 'CITY' || raw.type === 'STREET';
+                const isDepotEligible = raw.type === 'TRANSIT_HUB' || raw.type === 'RAILROAD';
 
                 return (
                   <div
@@ -151,21 +204,21 @@ export function MegaRightSidebar({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        {style && (
+                        {spInfo.badgeHex && (
                           <span
                             className="h-3.5 w-2 rounded-xs shrink-0"
-                            style={{ backgroundColor: style.hex }}
+                            style={{ backgroundColor: spInfo.badgeHex }}
                           />
                         )}
-                        <span className="font-semibold text-white truncate">{sp.name}</span>
+                        <span className="font-semibold text-white truncate">{spInfo.name}</span>
                       </div>
                       <span className="text-[10px] text-slate-400 shrink-0">
                         {prop.mortgaged
                           ? 'Mortgaged'
-                          : isHub
+                          : isDepotEligible
                             ? prop.hasDepot
                               ? 'Depot 2×'
-                              : 'Hub'
+                              : 'Station'
                             : prop.houses === 6
                               ? 'Skyscraper'
                               : prop.houses === 5
@@ -175,17 +228,17 @@ export function MegaRightSidebar({
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
-                      {isCity && prop.houses < 5 && (
+                      {isBuildable && prop.houses < 5 && (
                         <button
                           type="button"
                           disabled={!isMyTurn}
                           onClick={() => void onIntent('build:house', { spaceIndex: prop.spaceIndex })}
                           className="rounded-lg bg-emerald-500/20 px-2 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40"
                         >
-                          +Build (${sp.houseCost})
+                          +Build (${spInfo.houseCost})
                         </button>
                       )}
-                      {isCity && prop.houses === 5 && (
+                      {isBuildable && prop.houses === 5 && (
                         <button
                           type="button"
                           disabled={!isMyTurn}
@@ -195,7 +248,7 @@ export function MegaRightSidebar({
                           +Skyscraper
                         </button>
                       )}
-                      {isCity && prop.houses > 0 && (
+                      {isBuildable && prop.houses > 0 && (
                         <button
                           type="button"
                           disabled={!isMyTurn}
@@ -205,7 +258,7 @@ export function MegaRightSidebar({
                           Sell -1
                         </button>
                       )}
-                      {isHub && !prop.hasDepot && (
+                      {isDepotEligible && !prop.hasDepot && (
                         <button
                           type="button"
                           disabled={!isMyTurn}
@@ -248,10 +301,12 @@ export function MegaRightSidebar({
             <div className="rounded-xl bg-slate-950/70 p-2.5 text-[11px] text-slate-400">
               Own shares to earn <strong>10% build dividends</strong>. Hold <strong>3+ shares</strong> for a <strong>25% rent discount</strong> in that district.
             </div>
-            {DISTRICT_KEYS.map((group) => {
-              const stock = game.stocks[group];
+            {stockGroupKeys.map((group) => {
+              const stock = (game.stocks as Record<string, { sharePrice: number; totalShares: number; sharesOwnedByPlayer: Record<string, number> }>)[group];
               if (!stock) return null;
-              const style = MEGA_COLOR_GROUP_STYLE[group];
+              const style = isUltimate
+                ? ULTIMATE_COLOR_GROUP_STYLE[group as keyof typeof ULTIMATE_COLOR_GROUP_STYLE]
+                : MEGA_COLOR_GROUP_STYLE[group as keyof typeof MEGA_COLOR_GROUP_STYLE];
               const totalBought = Object.values(stock.sharesOwnedByPlayer).reduce((a, b) => a + b, 0);
               const remaining = Math.max(0, stock.totalShares - totalBought);
               const yourShares = you ? (stock.sharesOwnedByPlayer[you.id] ?? 0) : 0;
@@ -265,9 +320,9 @@ export function MegaRightSidebar({
                     <div className="flex items-center gap-1.5">
                       <span
                         className="h-3 w-3 rounded-xs shrink-0"
-                        style={{ backgroundColor: style.hex }}
+                        style={{ backgroundColor: style?.hex ?? '#64748B' }}
                       />
-                      <span className="font-bold text-white truncate">{style.label}</span>
+                      <span className="font-bold text-white truncate">{style?.label ?? group}</span>
                       {yourShares >= 3 && (
                         <span className="rounded bg-emerald-500/20 px-1 text-[9px] font-bold text-emerald-300">
                           -25% Rent
@@ -275,7 +330,7 @@ export function MegaRightSidebar({
                       )}
                     </div>
                     <div className="text-[10px] text-slate-400">
-                      You: {yourShares}/5 · Left: {remaining}
+                      You: {yourShares}/{stock.totalShares} · Left: {remaining}
                     </div>
                   </div>
 
@@ -296,6 +351,37 @@ export function MegaRightSidebar({
         {/* CARDS & BUS TICKETS TAB */}
         {tab === 'cards' && (
           <div className="space-y-3">
+            {/* Ultimate Subway Warp when pending */}
+            {isUltimate && ultYou?.subwayPending && (
+              <div className="rounded-xl border border-violet-500/40 bg-violet-500/15 p-3 space-y-2">
+                <div className="flex items-center gap-1.5 font-bold text-violet-200">
+                  <TrainFront className="h-4 w-4" />
+                  Subway Warp Ready!
+                </div>
+                <select
+                  value={subwayTargetIdx}
+                  onChange={(e) => setSubwayTargetIdx(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-white"
+                >
+                  {ULTIMATE_BOARD_SPACES.map((sp) => (
+                    <option key={sp.index} value={sp.index}>
+                      #{sp.index} {sp.name} ({sp.track})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!isMyTurn || game.phase !== 'PRE_ROLL'}
+                  onClick={() =>
+                    void onIntent('ultimate:use_subway', { targetSpaceIndex: subwayTargetIdx })
+                  }
+                  className="w-full rounded-lg bg-violet-500 py-1.5 text-[11px] font-bold text-white hover:bg-violet-400 disabled:opacity-40"
+                >
+                  Travel by Subway
+                </button>
+              </div>
+            )}
+
             {/* Bus Tickets */}
             <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
               <div className="flex items-center justify-between">
@@ -323,7 +409,7 @@ export function MegaRightSidebar({
                 </button>
               </div>
               <div className="flex flex-wrap gap-1">
-                {MEGA_TRANSIT_HUB_INDICES.map((hubIdx, i) => (
+                {hubTargets.map((hubIdx, i) => (
                   <button
                     key={hubIdx}
                     type="button"
@@ -331,14 +417,51 @@ export function MegaRightSidebar({
                     onClick={() => void onIntent('mega:use_bus_ticket', { targetHubIndex: hubIdx })}
                     className="rounded-md border border-sky-500/40 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-sky-300 hover:bg-sky-500/20 disabled:opacity-40"
                   >
-                    Hub {i + 1}
+                    {isUltimate ? getUltimateSpace(hubIdx).name.split(' ')[0] : `Hub ${i + 1}`}
                   </button>
                 ))}
               </div>
             </div>
 
+            {ultYou?.rollThreeCard && (
+              <div className="rounded-xl border border-indigo-500/40 bg-indigo-500/10 p-2.5 text-[11px] text-indigo-200">
+                <div className="font-bold">Roll Three Ticket Active</div>
+                <div className="mt-1 font-mono text-sm font-black text-white">
+                  {ultYou.rollThreeCard.numbers.join('  ·  ')}
+                </div>
+                <div className="text-[10px] text-indigo-300">
+                  Earn +$50 (1 match), +$200 (2), or +$1,000 (3) when any player rolls!
+                </div>
+              </div>
+            )}
+
+            {polyGame?.activeMarketEvent && (
+              <div className="overflow-hidden rounded-xl border border-orange-500/40 bg-orange-500/10">
+                <img
+                  src="/assets/images/card-market-event.webp"
+                  alt="Active Market Event Artwork"
+                  className="h-20 w-full object-cover"
+                />
+                <div className="p-2.5">
+                  <div className="text-[11px] font-extrabold text-orange-300">
+                    {polyGame.activeMarketEvent.event.name} · until R{polyGame.activeMarketEvent.expiresAtRound}
+                  </div>
+                  <p className="text-[10px] text-slate-300 mt-0.5">
+                    {polyGame.activeMarketEvent.event.description}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Secret Action Cards Hand */}
             <div className="space-y-2">
+              <div className="overflow-hidden rounded-xl border border-violet-500/30 bg-slate-950/80">
+                <img
+                  src="/assets/images/card-mega-action.webp"
+                  alt="Mega Action Card Artwork"
+                  className="h-16 w-full object-cover opacity-90"
+                />
+              </div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Action Hand ({you?.actionHand.length ?? 0}/3)
               </div>
@@ -351,7 +474,7 @@ export function MegaRightSidebar({
                 >
                   {opponentUnimprovedCities.map((p) => (
                     <option key={p.spaceIndex} value={p.spaceIndex}>
-                      Target City: {getMegaSpace(p.spaceIndex).name}
+                      Target: {getAnySpaceInfo('MEGA', megaVariant, p.spaceIndex).name}
                     </option>
                   ))}
                 </select>
@@ -425,6 +548,8 @@ export function MegaRightSidebar({
                   {entry.message}
                 </div>
               ))
+            ) : !chatEnabled ? (
+              <p className="text-center text-slate-500 py-4">Chat is disabled by room host.</p>
             ) : (
               chatMessages
                 .filter((m) =>
@@ -443,7 +568,7 @@ export function MegaRightSidebar({
         )}
       </div>
 
-      {tab === 'log' && chatFilter !== 'log' && (
+      {tab === 'log' && chatFilter !== 'log' && chatEnabled && (
         <form onSubmit={(e) => void handleChatSubmit(e)} className="flex gap-2 border-t border-slate-800 p-2.5">
           <input
             type="text"

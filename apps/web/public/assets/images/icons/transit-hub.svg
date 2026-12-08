@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="112" rx="42" ry="6" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Dual-ring Transit Bridge Arc (Outer Heptagon <-> Inner Pentagon) -->
+  <path
+    d="M22 72C22 44.3858 40.804 22 64 22C87.196 22 106 44.3858 106 72"
+    stroke="#10B981"
+    stroke-width="7"
+    stroke-linecap="round"
+  />
+  <path
+    d="M32 72C32 50 46.3 33 64 33C81.7 33 96 50 96 72"
+    stroke="#0F172A"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    stroke-dasharray="5 6"
+  />
+  <!-- High-speed Shinkansen Express Bullet Nose -->
+  <path
+    d="M36 90V58C36 42.536 48.536 30 64 30C79.464 30 92 42.536 92 58V90C92 94.4183 88.4183 98 84 98H44C39.5817 98 36 94.4183 36 90Z"
+    fill="#F8FAFC"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Aerodynamic nose stripe -->
+  <path d="M36 73H92" stroke="#0EA5E9" stroke-width="8" />
+  <!-- Cockpit windshield -->
+  <path
+    d="M44 57C44 48 52.5 42 64 42C75.5 42 84 48 84 57V63H44V57Z"
+    fill="#0F172A"
+  />
+  <path d="M51 48H71" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" />
+  <!-- Headlamps -->
+  <circle cx="48" cy="85" r="5" fill="#FACC15" stroke="#0F172A" stroke-width="3" />
+  <circle cx="80" cy="85" r="5" fill="#FACC15" stroke="#0F172A" stroke-width="3" />
+  <!-- Transit tracks -->
+  <path d="M26 106L42 98M102 106L86 98M48 104H80" stroke="#0F172A" stroke-width="4.5" stroke-linecap="round" />
+</svg>

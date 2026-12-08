@@ -5,6 +5,9 @@ import { BoardSpaceTile } from './BoardSpaceTile';
 import { CenterHub } from './CenterHub';
 import { SpaceHoverCard } from './SpaceHoverCard';
 import { Board3DScene, type CameraPreset } from './three/Board3DScene';
+import { CLASSIC_FOLLOW_BOUNDS } from './three/followCamera';
+import { computeHopDurationSec, computeHopStepMs } from './three/hopTiming';
+import { FollowDistanceControl } from './FollowDistanceControl';
 import type { DiceRollEvent } from '../../store/roomStore';
 import { sfx } from '../../utils/sfx';
 
@@ -50,6 +53,7 @@ export function MonopolyBoard({
   const [viewMode, setViewMode] = useState<'3D' | '2D'>('3D');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('ISOMETRIC');
   const [followActive, setFollowActive] = useState(false);
+  const [followDistance, setFollowDistance] = useState<number>(CLASSIC_FOLLOW_BOUNDS.default);
   const [cameraVersion, setCameraVersion] = useState(0);
 
   const animTimerRef = useRef<number | null>(null);
@@ -118,22 +122,14 @@ export function MonopolyBoard({
 
     const diceWaitMs = viewMode === '3D' && !prefersReduced ? 760 : 0;
 
-    // Bell-curve step durations: slow -> fast -> slow (each space gets a distinct jump)
-    const getStepMs = (stepIdx: number) => {
-      if (prefersReduced) return 40;
-      if (steps === 1) return 240;
-      const u = (stepIdx - 0.5) / steps; // 0..1
-      const midSpeed = Math.sin(u * Math.PI); // 0 at ends, 1 in middle
-      return Math.round(280 - 155 * midSpeed); // ~270ms -> ~125ms -> ~270ms
-    };
-
+    // Bell-curve step durations: ease-in -> fast cruise -> ease-out (each space gets a distinct jump)
     let currentStep = 0;
     const scheduleNextHop = () => {
       currentStep += 1;
-      const stepMs = getStepMs(currentStep);
+      const stepMs = computeHopStepMs(currentStep, steps, prefersReduced);
       const nextPos = (fromPos + currentStep) % 40;
 
-      setHopDurations((prev) => ({ ...prev, [playerId]: Math.max(0.08, (stepMs * 0.85) / 1000) }));
+      setHopDurations((prev) => ({ ...prev, [playerId]: computeHopDurationSec(stepMs) }));
       sfx.playHop();
       setDisplayPositions((prev) => ({ ...prev, [playerId]: nextPos }));
       setPulseSpaceIndex(nextPos);
@@ -249,106 +245,119 @@ export function MonopolyBoard({
           pulseSpaceIndex={pulseSpaceIndex}
           cameraPreset={cameraPreset}
           followActive={followActive}
+          followDistance={followDistance}
+          onFollowDistanceChange={setFollowDistance}
           cameraVersion={cameraVersion}
           onSelectSpace={onSelectSpace}
           onHoverSpace={setHoveredSpaceIndex}
         />
       </WebGLErrorBoundary>
 
-      {/* Hovered Place Details Card */}
-      {hoveredSpaceIndex !== null && (
-        <div className="pointer-events-none absolute left-2.5 top-14 z-30">
-          <SpaceHoverCard
-            mode="CLASSIC"
-            spaceIndex={hoveredSpaceIndex}
-            propState={game?.properties[hoveredSpaceIndex]}
-            owner={
-              game?.properties[hoveredSpaceIndex]?.ownerId
-                ? room.players.find((p) => p.id === game.properties[hoveredSpaceIndex]?.ownerId)
-                : undefined
-            }
-            freeParkingPot={game?.freeParkingPot ?? 0}
-          />
+      {/* Top-Left Camera & View Controls + Follow Distance + Hover Card */}
+      <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex flex-col items-start gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setCameraPreset('ISOMETRIC');
+              setFollowActive(false);
+              setCameraVersion((v) => v + 1);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              cameraPreset === 'ISOMETRIC' && !followActive
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Isometric 3D View"
+          >
+            <Box className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Isometric</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCameraPreset('TOP_DOWN');
+              setFollowActive(false);
+              setCameraVersion((v) => v + 1);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              cameraPreset === 'TOP_DOWN'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Top-Down View"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Top-Down</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCameraPreset('ISOMETRIC');
+              setFollowActive((f) => !f);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              followActive
+                ? 'bg-amber-500 text-slate-950'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+            title="Auto-follow active player from movement angle"
+          >
+            <Focus className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Follow</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCameraPreset('ISOMETRIC');
+              setFollowActive(false);
+              setFollowDistance(CLASSIC_FOLLOW_BOUNDS.default);
+              setCameraVersion((v) => v + 1);
+            }}
+            className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
+            title="Reset Camera"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('2D')}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800"
+            title="Switch to Classic 2D Board"
+          >
+            <Grid2x2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">2D</span>
+          </button>
         </div>
-      )}
 
-      {/* Top-Left Camera & View Controls */}
-      <div className="absolute left-2.5 top-2.5 z-20 flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">
-        <button
-          type="button"
-          onClick={() => {
-            setCameraPreset('ISOMETRIC');
-            setFollowActive(false);
-            setCameraVersion((v) => v + 1);
-          }}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-            cameraPreset === 'ISOMETRIC' && !followActive
-              ? 'bg-emerald-600 text-white'
-              : 'text-slate-300 hover:bg-slate-800'
-          }`}
-          title="Isometric 3D View"
-        >
-          <Box className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Isometric</span>
-        </button>
+        {followActive && (
+          <FollowDistanceControl
+            distance={followDistance}
+            bounds={CLASSIC_FOLLOW_BOUNDS}
+            onChange={setFollowDistance}
+          />
+        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            setCameraPreset('TOP_DOWN');
-            setFollowActive(false);
-            setCameraVersion((v) => v + 1);
-          }}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-            cameraPreset === 'TOP_DOWN'
-              ? 'bg-emerald-600 text-white'
-              : 'text-slate-300 hover:bg-slate-800'
-          }`}
-          title="Top-Down View"
-        >
-          <Eye className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Top-Down</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setCameraPreset('ISOMETRIC');
-            setFollowActive((f) => !f);
-          }}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-            followActive
-              ? 'bg-amber-500 text-slate-950'
-              : 'text-slate-300 hover:bg-slate-800'
-          }`}
-          title="Auto-follow active player"
-        >
-          <Focus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Follow</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setCameraPreset('ISOMETRIC');
-            setFollowActive(false);
-            setCameraVersion((v) => v + 1);
-          }}
-          className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
-          title="Reset Camera"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewMode('2D')}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800"
-          title="Switch to Classic 2D Board"
-        >
-          <Grid2x2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">2D</span>
-        </button>
+        {/* Hovered Place Details Card */}
+        {hoveredSpaceIndex !== null && (
+          <div className="pointer-events-none z-30">
+            <SpaceHoverCard
+              mode="CLASSIC"
+              spaceIndex={hoveredSpaceIndex}
+              propState={game?.properties[hoveredSpaceIndex]}
+              owner={
+                game?.properties[hoveredSpaceIndex]?.ownerId
+                  ? room.players.find((p) => p.id === game.properties[hoveredSpaceIndex]?.ownerId)
+                  : undefined
+              }
+              freeParkingPot={game?.freeParkingPot ?? 0}
+            />
+          </div>
+        )}
       </div>
 
       {/* Compact Corner / Quick-Inspect Bar (preserves accessible board-space-* test hooks) */}

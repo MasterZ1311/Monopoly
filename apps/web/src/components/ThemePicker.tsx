@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Palette, RotateCcw } from 'lucide-react';
+import { Moon, Palette, RotateCcw, Sun } from 'lucide-react';
 import { TABLETOP_THEMES, type ThemeId, useThemeStore } from '../utils/theme';
 
 export function ThemePicker() {
-  const { themeId, customAccent, setTheme, setCustomAccent } = useThemeStore();
+  const { themeId, customAccent, colorMode, setTheme, setCustomAccent, setColorMode } = useThemeStore();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -43,6 +43,33 @@ export function ThemePicker() {
           className="animate-float-pop absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-slate-700/90 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-md"
           style={{ transformOrigin: 'top right' }}
         >
+          <div className="mb-2.5 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/80 p-1">
+            <button
+              type="button"
+              onClick={() => setColorMode('light')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                colorMode === 'light'
+                  ? 'bg-[#EC2027] text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Light
+            </button>
+            <button
+              type="button"
+              onClick={() => setColorMode('dark')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                colorMode === 'dark'
+                  ? 'bg-[#EC2027] text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Dark
+            </button>
+          </div>
+
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-bold text-white">Tabletop & UI Color</span>
             {customAccent && (

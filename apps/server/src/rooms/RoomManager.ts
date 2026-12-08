@@ -3,12 +3,16 @@ import {
   DEFAULT_ROOM_SETTINGS,
   ROOM_CODE_ALPHABET,
   TOKEN_IDS,
+  ULTIMATE_PURCHASABLE_INDICES,
   applyGameAction,
   applyMegaAction,
+  applyUltimateAction,
   computeMegaPlayerNetWorth,
   computePlayerNetWorth,
+  computeUltimatePlayerNetWorth,
   createInitialGameState,
   createInitialMegaGameState,
+  createInitialUltimateGameState,
   type AckResponse,
   type ActionEnvelope,
   type EngineEvent,
@@ -29,10 +33,20 @@ import {
   type RoomState,
   type RoomStatus,
   type TokenId,
+  type UltimateAction,
+  type UltimateEngineEvent,
+  type UltimateGameState,
+  type UltimatePlayerState,
 } from '@monopoly/shared';
 import type { ServerConfig } from '../config.js';
 import type { SqliteRoomStore } from '../persistence/sqliteStore.js';
-import { isMegaGame, sanitizeGameForClient, sanitizeRoomForClient } from '../socket/sanitize.js';
+import {
+  isMegaGame,
+  isPolygonMegaGame,
+  isUltimateGame,
+  sanitizeGameForClient,
+  sanitizeRoomForClient,
+} from '../socket/sanitize.js';
 
 const PLAYER_COLORS = [
   '#ef4444', // Red
@@ -85,7 +99,7 @@ export interface RoomBroadcastCallbacks {
   onEngineEvents(
     code: RoomCode,
     room: RoomState,
-    events: Array<EngineEvent | MegaEngineEvent>,
+    events: Array<EngineEvent | MegaEngineEvent | UltimateEngineEvent>,
   ): void;
   onGameOver(
     code: RoomCode,
@@ -338,7 +352,14 @@ export class RoomManager {
       ...partialSettings,
     };
     if (settings.mode === 'MEGA') {
-      if (partialSettings?.startingCash === undefined) {
+      if (settings.megaVariant === 'ULTIMATE_120') {
+        if (partialSettings?.startingCash === undefined) {
+          settings.startingCash = 2_500;
+        }
+        if (partialSettings?.freeParkingPot === undefined) {
+          settings.freeParkingPot = true;
+        }
+      } else if (partialSettings?.startingCash === undefined) {
         settings.startingCash = 10_000;
       }
       settings.maxPlayers = Math.max(2, Math.min(12, settings.maxPlayers));
@@ -742,10 +763,36 @@ export class RoomManager {
           message: 'Classic mode supports at most 8 players',
         };
       }
-      if (nextSettings.mode === 'MEGA' && partial.mode === 'MEGA' && partial.startingCash === undefined && room.settings.startingCash === 1500) {
-        nextSettings.startingCash = 10_000;
+      if (nextSettings.mode === 'MEGA') {
+        const variantChanged = partial.megaVariant !== undefined && partial.megaVariant !== room.settings.megaVariant;
+        const modeChanged = partial.mode === 'MEGA' && room.settings.mode !== 'MEGA';
+        if ((modeChanged || variantChanged) && partial.startingCash === undefined) {
+          if (
+            nextSettings.megaVariant === 'ULTIMATE_120' &&
+            (room.settings.startingCash === 1500 || room.settings.startingCash === 10_000)
+          ) {
+            nextSettings.startingCash = 2_500;
+          } else if (
+            nextSettings.megaVariant === 'POLYGON_81' &&
+            (room.settings.startingCash === 1500 || room.settings.startingCash === 2_500)
+          ) {
+            nextSettings.startingCash = 10_000;
+          }
+        }
+        if (
+          (modeChanged || variantChanged) &&
+          nextSettings.megaVariant === 'ULTIMATE_120' &&
+          partial.freeParkingPot === undefined
+        ) {
+          nextSettings.freeParkingPot = true;
+        }
       }
-      if (nextSettings.mode === 'CLASSIC' && partial.mode === 'CLASSIC' && partial.startingCash === undefined && room.settings.startingCash === 10_000) {
+      if (
+        nextSettings.mode === 'CLASSIC' &&
+        partial.mode === 'CLASSIC' &&
+        partial.startingCash === undefined &&
+        (room.settings.startingCash === 10_000 || room.settings.startingCash === 2_500)
+      ) {
         nextSettings.startingCash = 1500;
       }
       if (nextSettings.maxPlayers < room.players.length) {
@@ -1204,19 +1251,35 @@ export class RoomManager {
 
       room.status = 'LOBBY';
       room.game = null;
-      room.players = room.players.map((p) => ({
-        ...p,
-        ready: p.isHost || p.isBot,
-        cash: room.settings.startingCash,
-        position: 0,
-        inJail: false,
-        jailTurns: 0,
-        getOutOfJailChance: false,
-        getOutOfJailChest: false,
-        bankrupt: false,
-        timeBankRemainingMs: room.settings.timeBankSeconds * 1000,
-        consecutiveTimeouts: 0,
-      }));
+      room.players = room.players.map((p) => {
+        const base: Player = {
+          id: p.id,
+          seatIndex: p.seatIndex,
+          name: p.name,
+          token: p.token,
+          colorHex: p.colorHex,
+          isBot: p.isBot,
+          ...(p.botDifficulty ? { botDifficulty: p.botDifficulty } : {}),
+          isHost: p.isHost,
+          connected: p.connected,
+          disconnectedAt: p.disconnectedAt,
+          ready: p.isHost || p.isBot,
+          cash: room.settings.startingCash,
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          getOutOfJailChance: false,
+          getOutOfJailChest: false,
+          bankrupt: false,
+          timeBankRemainingMs: room.settings.timeBankSeconds * 1000,
+          consecutiveTimeouts: 0,
+        };
+        const teamId = runtime.playerTeams[p.id];
+        if (teamId !== undefined) {
+          (base as Partial<MegaPlayerState>).teamId = teamId;
+        }
+        return base;
+      });
       room.stateVersion += 1;
       room.updatedAt = Date.now();
       this.persistNow(runtime);
@@ -1405,20 +1468,37 @@ export class RoomManager {
 
       const now = Date.now();
       if (room.settings.mode === 'MEGA') {
-        const { game, players } = createInitialMegaGameState(
-          room.players,
-          room.settings,
-          this.rng,
-          {
-            teamsEnabled: runtime.teamsEnabled,
-            playerTeams: runtime.playerTeams,
-            winCondition: runtime.megaWinCondition,
-          },
-          now,
-        );
-        room.status = 'IN_PROGRESS';
-        room.game = game as unknown as GameState;
-        room.players = players;
+        if (room.settings.megaVariant === 'ULTIMATE_120') {
+          const { game, players } = createInitialUltimateGameState(
+            room.players,
+            room.settings,
+            this.rng,
+            {
+              teamsEnabled: runtime.teamsEnabled,
+              playerTeams: runtime.playerTeams,
+              winCondition: runtime.megaWinCondition,
+            },
+            now,
+          );
+          room.status = 'IN_PROGRESS';
+          room.game = game as unknown as GameState;
+          room.players = players;
+        } else {
+          const { game, players } = createInitialMegaGameState(
+            room.players,
+            room.settings,
+            this.rng,
+            {
+              teamsEnabled: runtime.teamsEnabled,
+              playerTeams: runtime.playerTeams,
+              winCondition: runtime.megaWinCondition,
+            },
+            now,
+          );
+          room.status = 'IN_PROGRESS';
+          room.game = game as unknown as GameState;
+          room.players = players;
+        }
       } else {
         const { game, players } = createInitialGameState(room.players, room.settings, this.rng, now);
         room.status = 'IN_PROGRESS';
@@ -1445,7 +1525,7 @@ export class RoomManager {
     code: string,
     playerId: PlayerId,
     envelope: ActionEnvelope<unknown>,
-    action: GameAction | MegaAction,
+    action: GameAction | MegaAction | UltimateAction,
   ): Promise<AckResponse<{ stateVersion: number }>> {
     const normalized = this.normalizeCode(code);
     if (!this.runtimes.has(normalized)) {
@@ -1539,7 +1619,7 @@ export class RoomManager {
   private applyActionInternal(
     runtime: RoomRuntime,
     playerId: PlayerId,
-    action: GameAction | MegaAction,
+    action: GameAction | MegaAction | UltimateAction,
     isTimeout: boolean,
   ): AckResponse<{ stateVersion: number }> {
     const { room } = runtime;
@@ -1554,12 +1634,31 @@ export class RoomManager {
     const prevPlayerId = room.game.currentPlayerId;
     const prevPhase = room.game.phase;
 
+    const isUltimate = room.settings.mode === 'MEGA' && isUltimateGame(room.game);
     const isMega = room.settings.mode === 'MEGA' && isMegaGame(room.game);
     let updatedGame: GameState;
     let updatedPlayers: Player[];
-    let events: Array<EngineEvent | MegaEngineEvent>;
+    let events: Array<EngineEvent | MegaEngineEvent | UltimateEngineEvent>;
 
-    if (isMega) {
+    if (isUltimate) {
+      const ultRes = applyUltimateAction(
+        {
+          game: room.game as unknown as UltimateGameState,
+          players: room.players as UltimatePlayerState[],
+        },
+        playerId,
+        action as UltimateAction,
+        this.rng,
+        room.settings,
+        now,
+      );
+      if (!ultRes.ok) {
+        return { ok: false, code: ultRes.code, message: ultRes.message };
+      }
+      updatedGame = ultRes.game as unknown as GameState;
+      updatedPlayers = ultRes.players;
+      events = ultRes.events;
+    } else if (isMega) {
       const megaRes = applyMegaAction(
         {
           game: room.game as unknown as MegaGameState,
@@ -1648,9 +1747,11 @@ export class RoomManager {
 
       const standings = room.players.map((p) => ({
         playerId: p.id,
-        netWorth: isMegaGame(room.game)
-          ? computeMegaPlayerNetWorth(room.game, p as MegaPlayerState)
-          : computePlayerNetWorth(room.game!, p),
+        netWorth: isUltimateGame(room.game)
+          ? computeUltimatePlayerNetWorth(room.game, p as UltimatePlayerState)
+          : isPolygonMegaGame(room.game)
+            ? computeMegaPlayerNetWorth(room.game as MegaGameState, p as MegaPlayerState)
+            : computePlayerNetWorth(room.game!, p),
         bankrupt: p.bankrupt,
       }));
       const winningTeamId = isMegaGame(room.game) ? room.game.winningTeamId : null;
@@ -1806,7 +1907,7 @@ export class RoomManager {
         return;
       }
 
-      const fallback = this.getTimeoutFallbackAction(game.phase, player.position);
+      const fallback = this.getTimeoutFallbackAction(game.phase, player.position, game);
       if (fallback) {
         this.applyActionInternal(runtime, timedPlayerId, fallback, true);
       }
@@ -1825,7 +1926,8 @@ export class RoomManager {
   private getTimeoutFallbackAction(
     phase: string,
     playerPosition = 0,
-  ): GameAction | MegaAction | null {
+    game?: GameState | MegaGameState | UltimateGameState,
+  ): GameAction | MegaAction | UltimateAction | null {
     switch (phase) {
       case 'PRE_ROLL':
       case 'AWAITING_UTILITY_ROLL':
@@ -1836,6 +1938,17 @@ export class RoomManager {
         return { type: 'game:decline_property' };
       case 'AWAITING_RING_BRIDGE_CHOICE':
         return { type: 'mega:choose_ring_bridge', cross: false };
+      case 'AWAITING_TRACK_SWITCH':
+        return { type: 'ultimate:choose_track_switch', targetTrack: null };
+      case 'AWAITING_BIRTHDAY_GIFT_CHOICE':
+        return { type: 'ultimate:choose_birthday_gift', choice: 'CASH' };
+      case 'AWAITING_AUCTION_PICK': {
+        const unowned =
+          game && isUltimateGame(game)
+            ? ULTIMATE_PURCHASABLE_INDICES.find((idx) => !game.properties[idx]?.ownerId)
+            : undefined;
+        return { type: 'ultimate:pick_auction_space', spaceIndex: unowned ?? 59 };
+      }
       case 'AWAITING_TRIPLES_TELEPORT':
         return { type: 'mega:teleport_triples', targetSpaceIndex: playerPosition };
       case 'TURN_END_READY':

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="108" rx="44" ry="6" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Classic Free Parking red roadster body (front-facing Monopoly style) -->
+  <!-- Tires -->
+  <rect x="20" y="72" width="16" height="28" rx="5" fill="#1E293B" stroke="#0F172A" stroke-width="4.5" />
+  <rect x="92" y="72" width="16" height="28" rx="5" fill="#1E293B" stroke="#0F172A" stroke-width="4.5" />
+  <!-- Windshield & roof frame -->
+  <path
+    d="M34 54L42 30C43.5 25.5 47.6 23 52.3 23H75.7C80.4 23 84.5 25.5 86 30L94 54H34Z"
+    fill="#E0F2FE"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Windshield glare -->
+  <path d="M48 31L42 47M57 31L52 47" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" />
+  <!-- Car hood & fenders -->
+  <path
+    d="M22 60C22 54.4772 26.4772 50 32 50H96C101.523 50 106 54.4772 106 60V84C106 87.3137 103.314 90 100 90H28C24.6863 90 22 87.3137 22 84V60Z"
+    fill="#EC2027"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Center grille -->
+  <rect x="52" y="61" width="24" height="20" rx="5" fill="#F8FAFC" stroke="#0F172A" stroke-width="4" />
+  <line x1="59" y1="62" x2="59" y2="80" stroke="#94A3B8" stroke-width="2.5" />
+  <line x1="64" y1="62" x2="64" y2="80" stroke="#94A3B8" stroke-width="2.5" />
+  <line x1="69" y1="62" x2="69" y2="80" stroke="#94A3B8" stroke-width="2.5" />
+  <!-- Headlights -->
+  <circle cx="36" cy="69" r="7.5" fill="#FEF08A" stroke="#0F172A" stroke-width="4" />
+  <circle cx="92" cy="69" r="7.5" fill="#FEF08A" stroke="#0F172A" stroke-width="4" />
+  <!-- Chrome bumper -->
+  <rect x="17" y="83" width="94" height="10" rx="5" fill="#E2E8F0" stroke="#0F172A" stroke-width="4.5" />
+</svg>

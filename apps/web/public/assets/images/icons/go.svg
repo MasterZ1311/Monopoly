@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Subtle ground shadow oval -->
+  <ellipse cx="64" cy="108" rx="42" ry="6" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Classic Monopoly sweeping GO arrow -->
+  <path
+    d="M110 56H52V36L16 64L52 92V72H110C112.761 72 115 69.7614 115 67V61C115 58.2386 112.761 56 110 56Z"
+    fill="#EC2027"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Lower crimson bevel for tactile depth -->
+  <path
+    d="M19.5 65.8L52 91V72H110C112.2 72 114 70.4 114.6 68.3H47.5V80.5L26 64H19.5Z"
+    fill="#8F1A1D"
+    fill-opacity="0.45"
+  />
+  <!-- Crisp top highlight stripe -->
+  <path
+    d="M32 60H107"
+    stroke="#FCA5A5"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <!-- Collect $200 star-coin badge -->
+  <circle cx="94" cy="34" r="17" fill="#FACC15" stroke="#0F172A" stroke-width="4.5" />
+  <circle cx="94" cy="34" r="11.5" stroke="#B45309" stroke-width="2" stroke-dasharray="3 3" />
+  <path
+    d="M94 25V43M98.5 28.8C97.4 27.9 95.8 27.4 94 27.4C91.5 27.4 89.8 28.7 89.8 30.5C89.8 32.4 91.4 33.2 94.1 33.8C96.9 34.4 98.7 35.3 98.7 37.4C98.7 39.4 96.8 40.7 94 40.7C91.9 40.7 90.2 40 89.1 39"
+    stroke="#0F172A"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="112" rx="44" ry="6" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Steam puffs -->
+  <circle cx="52" cy="24" r="9" fill="#E2E8F0" stroke="#0F172A" stroke-width="4" />
+  <circle cx="66" cy="18" r="10" fill="#F8FAFC" stroke="#0F172A" stroke-width="4" />
+  <!-- Smokestack -->
+  <path d="M40 30H54L51 44H43L40 30Z" fill="#334155" stroke="#0F172A" stroke-width="4.5" stroke-linejoin="round" />
+  <!-- Locomotive cab (back) -->
+  <rect x="34" y="32" width="60" height="36" rx="6" fill="#1E293B" stroke="#0F172A" stroke-width="5" />
+  <rect x="44" y="40" width="16" height="14" rx="3" fill="#BAE6FD" stroke="#0F172A" stroke-width="3.5" />
+  <rect x="68" y="40" width="16" height="14" rx="3" fill="#BAE6FD" stroke="#0F172A" stroke-width="3.5" />
+  <!-- Cylindrical boiler front -->
+  <circle cx="64" cy="68" r="24" fill="#334155" stroke="#0F172A" stroke-width="5" />
+  <circle cx="64" cy="68" r="16" fill="#475569" stroke="#0F172A" stroke-width="3.5" />
+  <!-- Glowing brass headlamp -->
+  <circle cx="64" cy="68" r="8" fill="#FACC15" stroke="#0F172A" stroke-width="4" />
+  <!-- Crimson buffer beam & cowcatcher -->
+  <rect x="26" y="88" width="76" height="11" rx="4" fill="#EC2027" stroke="#0F172A" stroke-width="4.5" />
+  <path d="M36 99L28 112H100L92 99H36Z" fill="#64748B" stroke="#0F172A" stroke-width="4.5" stroke-linejoin="round" />
+  <line x1="50" y1="99" x2="46" y2="112" stroke="#0F172A" stroke-width="3.5" />
+  <line x1="64" y1="99" x2="64" y2="112" stroke="#0F172A" stroke-width="3.5" />
+  <line x1="78" y1="99" x2="82" y2="112" stroke="#0F172A" stroke-width="3.5" />
+</svg>

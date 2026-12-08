@@ -23,6 +23,14 @@ export function CardRevealModal({ card, player, onClose }: CardRevealModalProps)
             : 'border-sky-400 bg-gradient-to-br from-sky-50 to-blue-100 text-slate-900'
         }`}
       >
+        <div className="mb-3.5 overflow-hidden rounded-2xl border border-black/10 bg-white/60 shadow-inner">
+          <img
+            src={isChance ? '/assets/images/card-chance.webp' : '/assets/images/card-community-chest.webp'}
+            alt={isChance ? 'Chance Card Artwork' : 'Community Chest Card Artwork'}
+            className="h-32 w-full object-cover"
+          />
+        </div>
+
         <div className="flex items-center justify-between mb-3">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider ${

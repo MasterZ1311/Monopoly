@@ -6,3 +6,4 @@ export {
 } from './botPolicy.js';
 
 export { computeMegaBotAction } from './megaBotPolicy.js';
+export { computeUltimateBotAction } from './ultimateBotPolicy.js';

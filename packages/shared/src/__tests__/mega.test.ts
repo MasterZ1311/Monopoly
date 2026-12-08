@@ -215,4 +215,105 @@ describe('Mega Monopoly Data & Rules Engine', () => {
     expect(endRes.game.winnerId).toBe('p1');
     expect(endRes.game.winningTeamId).toBe('ALPHA');
   });
+
+  it('honors Classic RoomSettings parity (randomizeTurnOrder, doubleRentOnFullSet, luxuryTaxAmount, evenBuildRule on sell) and COUNTER + GOOJF trades', () => {
+    const rng = createSeededRng(55);
+    const settings: RoomSettings = {
+      ...DEFAULT_ROOM_SETTINGS,
+      mode: 'MEGA',
+      maxPlayers: 12,
+      randomizeTurnOrder: false,
+      doubleRentOnFullSet: false,
+      luxuryTaxAmount: 75,
+      turnTimerSeconds: 60,
+    };
+    const players = [makePlayer('p1', 0), makePlayer('p2', 1), makePlayer('p3', 2)];
+    let state = createInitialMegaGameState(players, settings, rng, {}, 1000);
+    expect(state.game.turnOrder).toEqual(['p1', 'p2', 'p3']);
+    expect(state.game.turnDeadlineAt).toBe(61000);
+    expect(state.game.paused).toBe(false);
+
+    // doubleRentOnFullSet=false -> full district monopoly charges 1x base rent
+    state.game.properties[1]!.ownerId = 'p1';
+    state.game.properties[3]!.ownerId = 'p1';
+    state.game.properties[6]!.ownerId = 'p1';
+    const bogotaRent = calculateMegaRent(state.game, state.players, state.players[1]!, 1, 7, settings);
+    expect(bogotaRent).toBe(25);
+
+    // evenBuildRule on build:sell_house -> cannot sell lower city when another has more houses
+    state.game.properties[1]!.houses = 2;
+    state.game.properties[3]!.houses = 1;
+    state.game.properties[6]!.houses = 1;
+    const badSell = applyMegaAction(state, 'p1', { type: 'build:sell_house', spaceIndex: 3 }, rng, settings, 100);
+    expect(badSell.ok).toBe(false);
+    const goodSell = applyMegaAction(state, 'p1', { type: 'build:sell_house', spaceIndex: 1 }, rng, settings, 101);
+    expect(goodSell.ok).toBe(true);
+    if (!goodSell.ok) return;
+    state = { game: goodSell.game, players: goodSell.players };
+
+    // luxuryTaxAmount=75 scales Wealth Tax (54) from $1200 to $900
+    state.players[0]!.position = 52;
+    const taxCashBefore = state.players[0]!.cash;
+    const taxRng = makeMegaFixedRng([1, 1], ['BUS_TICKET']);
+    state.game.phase = 'PRE_ROLL';
+    const taxRes = applyMegaAction(state, 'p1', { type: 'game:roll_dice' }, taxRng, settings, 102);
+    expect(taxRes.ok).toBe(true);
+    if (!taxRes.ok) return;
+    expect(taxRes.players[0]!.cash).toBe(taxCashBefore - 900);
+    state = { game: taxRes.game, players: taxRes.players };
+
+    // COUNTER trade + Get Out of Jail Free card transfer
+    state.game.phase = 'TURN_END_READY';
+    state.players[0]!.getOutOfJailChance = true;
+    state.game.properties[11]!.ownerId = 'p2';
+    const propRes = applyMegaAction(
+      state,
+      'p1',
+      {
+        type: 'trade:propose',
+        toPlayerId: 'p2',
+        tradeId: 'tr_1',
+        offer: { cash: 100, propertyIndices: [], getOutOfJailChance: true, getOutOfJailChest: false },
+        request: { cash: 0, propertyIndices: [11], getOutOfJailChance: false, getOutOfJailChest: false },
+      },
+      rng,
+      settings,
+      103,
+    );
+    expect(propRes.ok).toBe(true);
+    if (!propRes.ok) return;
+
+    const ctrRes = applyMegaAction(
+      { game: propRes.game, players: propRes.players },
+      'p2',
+      {
+        type: 'trade:respond',
+        tradeId: 'tr_1',
+        decision: 'COUNTER',
+        counterOffer: {
+          offer: { cash: 0, propertyIndices: [11], getOutOfJailChance: false, getOutOfJailChest: false },
+          request: { cash: 250, propertyIndices: [], getOutOfJailChance: true, getOutOfJailChest: false },
+        },
+      },
+      rng,
+      settings,
+      104,
+    );
+    expect(ctrRes.ok).toBe(true);
+    if (!ctrRes.ok) return;
+    const counterTrade = ctrRes.game.activeTrades.find((t) => t.status === 'PENDING')!;
+    const accRes = applyMegaAction(
+      { game: ctrRes.game, players: ctrRes.players },
+      'p1',
+      { type: 'trade:respond', tradeId: counterTrade.id, decision: 'ACCEPT' },
+      rng,
+      settings,
+      105,
+    );
+    expect(accRes.ok).toBe(true);
+    if (!accRes.ok) return;
+    expect(accRes.players[0]!.getOutOfJailChance).toBe(false);
+    expect(accRes.players[1]!.getOutOfJailChance).toBe(true);
+    expect(accRes.game.properties[11]!.ownerId).toBe('p1');
+  });
 });

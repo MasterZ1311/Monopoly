@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { PropertyState, SpaceIndex } from '@monopoly/shared';
 import { BOARD_TOP_Y, getBuildingWorldPositions } from './boardGeometry';
+import { GlbModel } from './GlbModel';
 
 interface Buildings3DProps {
   properties: Record<SpaceIndex, PropertyState>;
@@ -17,7 +18,7 @@ interface AnimatedBuildingProps {
   onExitComplete?: () => void;
 }
 
-function HouseOrHotelMesh({ isHotel }: { isHotel: boolean }) {
+function ProceduralHouseOrHotelMesh({ isHotel }: { isHotel: boolean }) {
   const bodyColor = isHotel ? '#E11D48' : '#16A34A';
   const roofColor = isHotel ? '#9F1239' : '#14532D';
   const w = isHotel ? 0.42 : 0.16;
@@ -43,6 +44,16 @@ function HouseOrHotelMesh({ isHotel }: { isHotel: boolean }) {
         </mesh>
       )}
     </group>
+  );
+}
+
+function HouseOrHotelMesh({ isHotel }: { isHotel: boolean }) {
+  return (
+    <GlbModel
+      url={isHotel ? '/assets/models/hotel.glb' : '/assets/models/house.glb'}
+      scale={isHotel ? 0.38 : 0.22}
+      fallback={<ProceduralHouseOrHotelMesh isHotel={isHotel} />}
+    />
   );
 }
 

@@ -2,20 +2,28 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeftRight, Check, X } from 'lucide-react';
 import {
-  getSpace,
-  groupHasBuildings,
+  type GameMode,
+  type MegaVariant,
   type Player,
   type PlayerId,
   type PublicGameView,
   type SpaceIndex,
   type TradeBundle,
 } from '@monopoly/shared';
-import { COLOR_GROUP_STYLE, formatMoney, TOKEN_META } from '../../utils/tokens';
+import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import {
+  getAnySpaceInfo,
+  hasAnyGroupBuildings,
+  type PublicMegaGameView,
+  type PublicUltimateGameView,
+} from '../../utils/megaTypes';
 
 interface TradeBuilderModalProps {
-  game: PublicGameView;
+  game: PublicGameView | PublicMegaGameView | PublicUltimateGameView;
   players: Player[];
   youPlayerId: string;
+  mode?: GameMode;
+  megaVariant?: MegaVariant;
   initialTargetPlayerId?: PlayerId | null;
   onClose: () => void;
   onPropose: (toPlayerId: string, offer: TradeBundle, request: TradeBundle) => Promise<boolean>;
@@ -26,6 +34,8 @@ export function TradeBuilderModal({
   game,
   players,
   youPlayerId,
+  mode = 'CLASSIC',
+  megaVariant = 'POLYGON_81',
   initialTargetPlayerId,
   onClose,
   onPropose,
@@ -67,11 +77,8 @@ export function TradeBuilderModal({
     setList(list.includes(idx) ? list.filter((i) => i !== idx) : [...list, idx]);
   };
 
-  const isTradeBlockedByHouses = (spaceIndex: SpaceIndex) => {
-    const sp = getSpace(spaceIndex);
-    if (sp.type !== 'PROPERTY') return false;
-    return groupHasBuildings(game.properties, sp.colorGroup);
-  };
+  const isTradeBlockedByHouses = (spaceIndex: SpaceIndex) =>
+    hasAnyGroupBuildings(mode, megaVariant, game.properties, spaceIndex);
 
   const handleSubmit = async () => {
     if (!target) return;
@@ -97,7 +104,11 @@ export function TradeBuilderModal({
     const parts: string[] = [];
     if (b.cash > 0) parts.push(formatMoney(b.cash));
     if (b.propertyIndices.length > 0) {
-      parts.push(b.propertyIndices.map((idx) => getSpace(idx).name).join(', '));
+      parts.push(
+        b.propertyIndices
+          .map((idx) => getAnySpaceInfo(mode, megaVariant, idx).name)
+          .join(', '),
+      );
     }
     if (b.getOutOfJailChance) parts.push('Chance Jail Card');
     if (b.getOutOfJailChest) parts.push('Chest Jail Card');
@@ -253,7 +264,7 @@ export function TradeBuilderModal({
                       <div className="text-[11px] text-slate-500">No properties owned</div>
                     )}
                     {myProperties.map((prop) => {
-                      const sp = getSpace(prop.spaceIndex);
+                      const sp = getAnySpaceInfo(mode, megaVariant, prop.spaceIndex);
                       const blocked = isTradeBlockedByHouses(prop.spaceIndex);
                       const selected = offerProps.includes(prop.spaceIndex);
                       return (
@@ -271,10 +282,10 @@ export function TradeBuilderModal({
                                 : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600'
                           }`}
                         >
-                          {sp.type === 'PROPERTY' && (
+                          {sp.badgeHex && (
                             <span
                               className="h-3 w-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: COLOR_GROUP_STYLE[sp.colorGroup].hex }}
+                              style={{ backgroundColor: sp.badgeHex }}
                             />
                           )}
                           <span className="truncate flex-1">{sp.name}</span>
@@ -334,7 +345,7 @@ export function TradeBuilderModal({
                       <div className="text-[11px] text-slate-500">No properties owned</div>
                     )}
                     {targetProperties.map((prop) => {
-                      const sp = getSpace(prop.spaceIndex);
+                      const sp = getAnySpaceInfo(mode, megaVariant, prop.spaceIndex);
                       const blocked = isTradeBlockedByHouses(prop.spaceIndex);
                       const selected = reqProps.includes(prop.spaceIndex);
                       return (
@@ -352,10 +363,10 @@ export function TradeBuilderModal({
                                 : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600'
                           }`}
                         >
-                          {sp.type === 'PROPERTY' && (
+                          {sp.badgeHex && (
                             <span
                               className="h-3 w-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: COLOR_GROUP_STYLE[sp.colorGroup].hex }}
+                              style={{ backgroundColor: sp.badgeHex }}
                             />
                           )}
                           <span className="truncate flex-1">{sp.name}</span>

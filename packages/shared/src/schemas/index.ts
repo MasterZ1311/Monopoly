@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { TOKEN_IDS } from '../types/common.js';
+import { MEGA_VARIANTS, TOKEN_IDS } from '../types/common.js';
 
 export const TokenIdSchema = z.enum(TOKEN_IDS);
+export const MegaVariantSchema = z.enum(MEGA_VARIANTS);
 
 export const SpaceIndexSchema = z.number().int().min(0).max(39);
+export const AnyBoardSpaceIndexSchema = z.number().int().min(0).max(119);
 
 export const RoomCodeSchema = z
   .string()
@@ -11,8 +13,9 @@ export const RoomCodeSchema = z
   .toUpperCase()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/, 'Invalid room code');
 
-export const RoomSettingsSchema = z.object({
-  mode: z.enum(['CLASSIC', 'MEGA']).default('CLASSIC'),
+const RoomSettingsBaseSchema = z.object({
+  mode: z.enum(['CLASSIC', 'MEGA']),
+  megaVariant: MegaVariantSchema,
   maxPlayers: z.number().int().min(2).max(12),
   isPrivate: z.boolean(),
   startingCash: z.number().int().min(500).max(50000),
@@ -34,7 +37,12 @@ export const RoomSettingsSchema = z.object({
   chatEnabled: z.boolean(),
 });
 
-export const PartialRoomSettingsSchema = RoomSettingsSchema.partial();
+export const RoomSettingsSchema = RoomSettingsBaseSchema.extend({
+  mode: z.enum(['CLASSIC', 'MEGA']).default('CLASSIC'),
+  megaVariant: MegaVariantSchema.default('POLYGON_81'),
+});
+
+export const PartialRoomSettingsSchema = RoomSettingsBaseSchema.partial();
 
 export const CreateRoomBodySchema = z.object({
   hostName: z.string().trim().min(1).max(24),

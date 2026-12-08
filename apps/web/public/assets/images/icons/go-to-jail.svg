@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="112" rx="38" ry="6" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Classic Police Shield Badge -->
+  <path
+    d="M64 16L102 30V58C102 82.5 85.4 103.5 64 112C42.6 103.5 26 82.5 26 58V30L64 16Z"
+    fill="#1E3A8A"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Inner shield border -->
+  <path
+    d="M64 25L93 35.8V57.5C93 77.2 79.8 94.3 64 101.8C48.2 94.3 35 77.2 35 57.5V35.8L64 25Z"
+    fill="#2563EB"
+    stroke="#93C5FD"
+    stroke-width="3"
+    stroke-linejoin="round"
+  />
+  <!-- Gold police star -->
+  <path
+    d="M64 36L69.4 47.2L81.8 48.9L72.8 57.6L75 69.9L64 64L53 69.9L55.2 57.6L46.2 48.9L58.6 47.2L64 36Z"
+    fill="#FACC15"
+    stroke="#0F172A"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+  <!-- Crimson arrest chevron / alert bar at base -->
+  <path
+    d="M42 79L64 90L86 79"
+    stroke="#EC2027"
+    stroke-width="7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M42 79L64 90L86 79"
+    stroke="#FCA5A5"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

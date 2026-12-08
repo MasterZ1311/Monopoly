@@ -20,7 +20,17 @@ import { getCenterBoardTexture, getSpaceTexture } from './boardTextures';
 import { Dice3D } from './Dice3D';
 import { Token3D } from './Token3D';
 import { Buildings3D } from './Buildings3D';
+import { isSoftwareWebGL, StudioEnvironment, StudioKeyLight } from './StudioEnvironment';
+import { useClassicPbrTextures } from './pbrTextures';
 import { TABLETOP_THEMES, useThemeStore } from '../../../utils/theme';
+import {
+  CLASSIC_FOLLOW_BOUNDS,
+  clampFollowDistance,
+  createFollowRigState,
+  getClassicMovementAngle,
+  stepFollowCamera,
+  syncFollowStateFromCamera,
+} from './followCamera';
 
 export type CameraPreset = 'ISOMETRIC' | 'TOP_DOWN';
 
@@ -33,6 +43,8 @@ interface Board3DSceneProps {
   pulseSpaceIndex: SpaceIndex | null;
   cameraPreset: CameraPreset;
   followActive: boolean;
+  followDistance?: number;
+  onFollowDistanceChange?: (distance: number) => void;
   cameraVersion: number;
   onSelectSpace: (spaceIndex: SpaceIndex) => void;
   onHoverSpace?: (spaceIndex: SpaceIndex | null) => void;
@@ -181,25 +193,48 @@ function SpaceMesh({
 interface CameraRigProps {
   preset: CameraPreset;
   followActive: boolean;
+  followDistance: number;
+  onFollowDistanceChange?: (distance: number) => void;
   cameraVersion: number;
-  activePlayerPos: [number, number] | null;
+  activePlayer: { x: number; z: number; spaceIndex: SpaceIndex } | null;
 }
 
 function CameraRig({
   preset,
   followActive,
+  followDistance,
+  onFollowDistanceChange,
   cameraVersion,
-  activePlayerPos,
+  activePlayer,
 }: CameraRigProps) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const userInteractingRef = useRef(false);
   const animatingPresetRef = useRef(false);
+  const followActiveRef = useRef(followActive);
+  followActiveRef.current = followActive;
+  const presetRef = useRef(preset);
+  presetRef.current = preset;
+  const followStateRef = useRef(createFollowRigState(followDistance));
   const targetCamPos = useRef(new THREE.Vector3(0, 11.2, 11.4));
   const targetLookAt = useRef(new THREE.Vector3(0, 0, 0));
   const pointerTarget = useRef({ x: 0, y: 0 });
   const pointerSmooth = useRef({ x: 0, y: 0 });
   const prevParallax = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const clamped = clampFollowDistance(followDistance, CLASSIC_FOLLOW_BOUNDS);
+    followStateRef.current.targetDistance = clamped;
+    followStateRef.current.lastEmittedDistance = clamped;
+  }, [followDistance]);
+
+  useEffect(() => {
+    animatingPresetRef.current = false;
+    if (followActive) {
+      followStateRef.current.smoothAngle = null;
+      followStateRef.current.wheelPending = false;
+    }
+  }, [followActive]);
 
   useEffect(() => {
     const dom = gl.domElement;
@@ -219,19 +254,25 @@ function CameraRig({
       pointerTarget.current.x = 0;
       pointerTarget.current.y = 0;
     };
+    const onWheel = () => {
+      if (followActiveRef.current && presetRef.current === 'ISOMETRIC') {
+        followStateRef.current.wheelPending = true;
+      }
+    };
     dom.addEventListener('pointermove', onMove, { passive: true });
     dom.addEventListener('pointerleave', onLeave);
+    dom.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('scroll', updateRect, { passive: true });
     return () => {
       ro.disconnect();
       dom.removeEventListener('pointermove', onMove);
       dom.removeEventListener('pointerleave', onLeave);
+      dom.removeEventListener('wheel', onWheel);
       window.removeEventListener('scroll', updateRect);
     };
   }, [gl]);
 
   useEffect(() => {
-    animatingPresetRef.current = true;
     prevParallax.current = { x: 0, y: 0 };
     if (preset === 'TOP_DOWN') {
       targetCamPos.current.set(0, 15.8, 0.01);
@@ -240,6 +281,9 @@ function CameraRig({
       targetCamPos.current.set(0, 11.2, 11.4);
       targetLookAt.current.set(0, 0, 0);
     }
+    if (!followActiveRef.current) {
+      animatingPresetRef.current = true;
+    }
   }, [preset, cameraVersion]);
 
   useFrame((_, delta) => {
@@ -247,16 +291,19 @@ function CameraRig({
     if (!controls || userInteractingRef.current) return;
 
     const dt = Math.min(delta, 1 / 30);
-    const lerpFactor = Math.min(1, dt * 5.2);
+    const lerpFactor = 1 - Math.exp(-5.0 * dt);
 
-    if (followActive && activePlayerPos && preset === 'ISOMETRIC') {
-      const [px, pz] = activePlayerPos;
-      // Gently pan toward active player while keeping board framed
-      const desiredLook = new THREE.Vector3(px * 0.35, 0, pz * 0.35);
-      const desiredCam = new THREE.Vector3(px * 0.45, 9.6, 9.8 + pz * 0.45);
-      controls.target.lerp(desiredLook, lerpFactor);
-      camera.position.lerp(desiredCam, lerpFactor);
-      controls.update();
+    if (followActive && activePlayer && preset === 'ISOMETRIC') {
+      const targetAngle = getClassicMovementAngle(activePlayer.spaceIndex);
+      stepFollowCamera(followStateRef.current, {
+        camera,
+        controls,
+        playerWorldPos: [activePlayer.x, BOARD_TOP_Y, activePlayer.z],
+        targetAngle,
+        dt,
+        bounds: CLASSIC_FOLLOW_BOUNDS,
+        onDistanceChange: onFollowDistanceChange,
+      });
       return;
     }
 
@@ -304,7 +351,7 @@ function CameraRig({
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      minDistance={6.5}
+      minDistance={followActive ? CLASSIC_FOLLOW_BOUNDS.min : 6.0}
       maxDistance={23}
       minPolarAngle={0.05}
       maxPolarAngle={Math.PI / 2.25}
@@ -314,8 +361,89 @@ function CameraRig({
       }}
       onEnd={() => {
         userInteractingRef.current = false;
+        const controls = controlsRef.current;
+        if (controls && followActiveRef.current && presetRef.current === 'ISOMETRIC') {
+          syncFollowStateFromCamera(
+            followStateRef.current,
+            camera.position,
+            controls.target,
+            CLASSIC_FOLLOW_BOUNDS,
+            onFollowDistanceChange,
+          );
+        }
       }}
     />
+  );
+}
+
+function ClassicTabletopSurfaces({
+  theme,
+  centerTex,
+}: {
+  theme: (typeof TABLETOP_THEMES)[keyof typeof TABLETOP_THEMES];
+  centerTex: THREE.Texture;
+}) {
+  const { gl } = useThree();
+  const isSw = useMemo(() => isSoftwareWebGL(gl), [gl]);
+  const pbr = useClassicPbrTextures();
+
+  return (
+    <>
+      {/* Ground Studio Tabletop Felt Underlay */}
+      <mesh position={[0, -0.265, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={!isSw}>
+        <circleGeometry args={[18, 48]} />
+        <meshStandardMaterial
+          map={pbr.feltAlbedo}
+          normalMap={pbr.feltNormal ?? undefined}
+          normalScale={new THREE.Vector2(0.35, 0.35)}
+          color={theme.boardFelt}
+          roughness={0.92}
+          metalness={0.02}
+        />
+      </mesh>
+
+      {/* Outer Oak / Wood Table Frame */}
+      <mesh position={[0, -0.08, 0]} receiveShadow={!isSw} castShadow={!isSw}>
+        <boxGeometry args={[BOARD_SIZE + 0.7, 0.36, BOARD_SIZE + 0.7]} />
+        <meshStandardMaterial
+          map={pbr.woodAlbedo}
+          normalMap={pbr.woodNormal ?? undefined}
+          normalScale={new THREE.Vector2(0.45, 0.45)}
+          roughnessMap={pbr.woodRoughness ?? undefined}
+          color={theme.boardFrame}
+          roughness={0.85}
+          metalness={0.04}
+        />
+      </mesh>
+
+      {/* Main Board Slab */}
+      <mesh position={[0, 0, 0]} receiveShadow={!isSw} castShadow={!isSw}>
+        <boxGeometry args={[BOARD_SIZE, BOARD_TOP_Y * 2, BOARD_SIZE]} />
+        <meshStandardMaterial
+          map={pbr.woodAlbedo}
+          roughnessMap={pbr.woodRoughness ?? undefined}
+          color={theme.boardFrame}
+          roughness={0.75}
+          metalness={0.05}
+        />
+      </mesh>
+
+      {/* Center Felt / Parchment Surface */}
+      <mesh
+        position={[0, BOARD_TOP_Y + 0.001, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+      >
+        <planeGeometry args={[9, 9]} />
+        <meshStandardMaterial
+          map={centerTex}
+          normalMap={pbr.feltNormal ?? undefined}
+          normalScale={new THREE.Vector2(0.3, 0.3)}
+          roughness={0.82}
+          metalness={0.02}
+        />
+      </mesh>
+    </>
   );
 }
 
@@ -328,6 +456,8 @@ export function Board3DScene({
   pulseSpaceIndex,
   cameraPreset,
   followActive,
+  followDistance = CLASSIC_FOLLOW_BOUNDS.default,
+  onFollowDistanceChange,
   cameraVersion,
   onSelectSpace,
   onHoverSpace,
@@ -355,12 +485,12 @@ export function Board3DScene({
       groups.set(key, arr);
     }
 
-    const result: Array<{ player: Player; x: number; z: number }> = [];
+    const result: Array<{ player: Player; x: number; z: number; spaceIndex: SpaceIndex }> = [];
     for (const [key, list] of groups.entries()) {
       const spaceIdx = Number(key.split('-')[0]) as SpaceIndex;
       list.forEach((p, idx) => {
         const [x, z] = getTokenWorldPosition(spaceIdx, idx, list.length, p.inJail);
-        result.push({ player: p, x, z });
+        result.push({ player: p, x, z, spaceIndex: spaceIdx });
       });
     }
     return result;
@@ -369,59 +499,30 @@ export function Board3DScene({
   const activePlayerPlacement = useMemo(() => {
     if (!game) return null;
     const found = tokenPlacements.find((tp) => tp.player.id === game.currentPlayerId);
-    return found ? ([found.x, found.z] as [number, number]) : null;
+    return found ? { x: found.x, z: found.z, spaceIndex: found.spaceIndex } : null;
   }, [game, tokenPlacements]);
 
   return (
     <Canvas
       shadows
       dpr={[1, 1.5]}
-      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       camera={{ position: [0, 11.2, 11.4], fov: 42, near: 0.1, far: 100 }}
       className="h-full w-full"
     >
       <color attach="background" args={[theme.sceneBg]} />
-      <fog attach="fog" args={[theme.sceneBg, 22, 42]} />
+      <fog attach="fog" args={[theme.sceneBg, 24, 46]} />
 
-      {/* Studio Lighting */}
-      <ambientLight intensity={0.62} />
-      <hemisphereLight args={['#F8FAFC', '#1E293B', 0.45]} />
-      <directionalLight
-        position={[7, 15, 8]}
-        intensity={1.15}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={1}
-        shadow-camera-far={35}
-        shadow-camera-left={-8}
-        shadow-camera-right={8}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-8}
-      />
-      <directionalLight position={[-8, 6, -6]} intensity={0.35} color="#93C5FD" />
+      {/* Studio HDRI Reflections (metals, gold, glass, dice) */}
+      <StudioEnvironment url="/assets/env/studio-tabletop.hdr" intensity={0.72} />
 
-      {/* Outer Table Frame */}
-      <mesh position={[0, -0.08, 0]} receiveShadow>
-        <boxGeometry args={[BOARD_SIZE + 0.7, 0.36, BOARD_SIZE + 0.7]} />
-        <meshStandardMaterial color={theme.boardFrame} roughness={0.65} metalness={0.18} />
-      </mesh>
+      {/* Calibrated Studio Key & Fill Rig */}
+      <ambientLight intensity={0.28} />
+      <hemisphereLight args={['#FFFFFF', '#D6CFC2', 0.35]} />
+      <StudioKeyLight position={[7, 15, 8]} intensity={1.15} frustumHalfSize={8} far={35} />
+      <directionalLight position={[-8, 6, -6]} intensity={0.3} color="#DBEAFE" />
 
-      {/* Main Board Slab */}
-      <mesh position={[0, 0, 0]} receiveShadow castShadow>
-        <boxGeometry args={[BOARD_SIZE, BOARD_TOP_Y * 2, BOARD_SIZE]} />
-        <meshStandardMaterial color={theme.uiBg} roughness={0.5} />
-      </mesh>
-
-      {/* Center Felt / Parchment Surface */}
-      <mesh
-        position={[0, BOARD_TOP_Y + 0.001, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[9, 9]} />
-        <meshStandardMaterial map={centerTex} roughness={0.75} metalness={0.02} />
-      </mesh>
+      <ClassicTabletopSurfaces theme={theme} centerTex={centerTex} />
 
       {/* All 40 Interactive Board Spaces */}
       {BOARD_SPACES.map((space) => {
@@ -469,8 +570,10 @@ export function Board3DScene({
       <CameraRig
         preset={cameraPreset}
         followActive={followActive}
+        followDistance={followDistance}
+        onFollowDistanceChange={onFollowDistanceChange}
         cameraVersion={cameraVersion}
-        activePlayerPos={activePlayerPlacement}
+        activePlayer={activePlayerPlacement}
       />
     </Canvas>
   );

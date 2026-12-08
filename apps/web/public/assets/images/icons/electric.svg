@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <ellipse cx="64" cy="113" rx="28" ry="5.5" fill="#0F172A" fill-opacity="0.12" />
+  <!-- Electric rays -->
+  <path d="M64 12V19M24 28L30 34M104 28L98 34M16 56H24M104 56H112" stroke="#F59E0B" stroke-width="5" stroke-linecap="round" />
+  <!-- Light bulb glass envelope -->
+  <path
+    d="M64 24C44.1177 24 28 40.1177 28 60C28 72.182 34.0462 82.9522 43.3065 89.478C45.9212 91.3204 47.5 94.3077 47.5 97.5039V100H80.5V97.5039C80.5 94.3077 82.0788 91.3204 84.6935 89.478C93.9538 82.9522 100 72.182 100 60C100 40.1177 83.8823 24 64 24Z"
+    fill="#FEF08A"
+    stroke="#0F172A"
+    stroke-width="5"
+    stroke-linejoin="round"
+  />
+  <!-- Glass highlight -->
+  <path d="M40 52C41.5 41 49.5 34 60 32.5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+  <!-- Lightning filament -->
+  <path
+    d="M66 44L54 62H64L60 78L75 58H64L66 44Z"
+    fill="#F59E0B"
+    stroke="#0F172A"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+  <!-- Screw base -->
+  <rect x="47" y="96" width="34" height="12" rx="4" fill="#94A3B8" stroke="#0F172A" stroke-width="4.5" />
+  <path d="M52 108H76C76 112.418 70.6274 115 64 115C57.3726 115 52 112.418 52 108Z" fill="#475569" stroke="#0F172A" stroke-width="4" />
+</svg>

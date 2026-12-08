@@ -9,8 +9,9 @@ import {
   useTransform,
 } from 'framer-motion';
 import { ArrowRight, Dices, Globe, Lock, PlusCircle, RefreshCw, RotateCcw, Sparkles, Users } from 'lucide-react';
-import type { GameMode, PublicRoomSummary, RoomSettings, TokenId } from '@monopoly/shared';
+import { MEGA_MODE_OPTIONS, type GameMode, type MegaVariant, type PublicRoomSummary, type RoomSettings, type TokenId } from '@monopoly/shared';
 import { TokenPicker } from '../components/TokenPicker';
+import { ColorModeToggle } from '../components/ColorModeToggle';
 import { InstallAppButton } from '../components/InstallAppButton';
 import { GameRulesSection } from '../components/home/GameRulesSection';
 import { SpotlightCard } from '../components/ux/SpotlightCard';
@@ -31,6 +32,7 @@ export function HomePage() {
   const [nickname, setNickname] = useState(() => loadLastNickname() || 'Player 1');
   const [token, setToken] = useState<TokenId>('TOP_HAT');
   const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
+  const [megaVariant, setMegaVariant] = useState<MegaVariant>('POLYGON_81');
   const [preset, setPreset] = useState<RulePreset>('OFFICIAL');
   const [roomPassword, setRoomPassword] = useState('');
   const [isPublicRoom, setIsPublicRoom] = useState(false);
@@ -113,11 +115,21 @@ export function HomePage() {
       gameMode === 'MEGA'
         ? {
             mode: 'MEGA',
+            megaVariant,
             maxPlayers: 12,
             isPrivate: !isPublicRoom,
-            startingCash: preset === 'FAST' ? 25000 : 10000,
+            startingCash:
+              megaVariant === 'ULTIMATE_120'
+                ? preset === 'FAST'
+                  ? 5000
+                  : 2500
+                : preset === 'FAST'
+                  ? 25000
+                  : 10000,
             freeParkingPot: true,
             doubleGoOnExactLanding: true,
+            doubleRentOnFullSet: true,
+            evenBuildRule: true,
             turnTimerSeconds: preset === 'FAST' ? 45 : 60,
           }
         : preset === 'FAST'
@@ -184,7 +196,7 @@ export function HomePage() {
       onPointerLeave={handleHeroPointerLeave}
       className="min-h-dvh bg-[#0F172A] text-slate-100 flex flex-col items-center justify-center px-4 py-8 sm:py-12 relative overflow-x-hidden"
     >
-      {/* Far Parallax Layer: Subtle Tabletop Grid */}
+      {/* Far Parallax Layer: Tabletop Illustration + Subtle Grid */}
       <motion.div
         aria-hidden="true"
         style={
@@ -192,8 +204,16 @@ export function HomePage() {
             ? undefined
             : { x: gridPtrX, y: gridScrollY, translateY: gridPtrY }
         }
-        className="pointer-events-none fixed inset-0 opacity-25 [background-image:radial-gradient(rgba(148,163,184,0.22)_1px,transparent_1px)] [background-size:26px_26px]"
-      />
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <img
+          src="/assets/images/hero-tabletop.webp"
+          alt=""
+          className="h-full w-full object-cover opacity-[0.16] scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0F172A]/60 via-[#0F172A]/70 to-[#0F172A]" />
+        <div className="absolute inset-0 opacity-25 [background-image:radial-gradient(rgba(148,163,184,0.22)_1px,transparent_1px)] [background-size:26px_26px]" />
+      </motion.div>
 
       {/* Mid Parallax Layer: Emerald & Amber Tabletop Glows */}
       <motion.div
@@ -230,6 +250,10 @@ export function HomePage() {
       >
         🎲
       </motion.div>
+
+      <div className="fixed top-4 right-4 z-30">
+        <ColorModeToggle />
+      </div>
 
       <div className="w-full max-w-md space-y-5 relative z-10">
         {/* Brand Header */}
@@ -360,33 +384,83 @@ export function HomePage() {
                     type="button"
                     data-testid="mode-classic-btn"
                     onClick={() => setGameMode('CLASSIC')}
-                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
+                    className={`group card-hover btn-tactile rounded-xl border p-2 text-left text-xs ${
                       gameMode === 'CLASSIC'
                         ? 'border-emerald-400 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/15'
                         : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
-                    <div className="font-semibold">Classic Monopoly</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">8P · Square · 2 Dice</div>
+                    <div className="mb-2 aspect-video w-full overflow-hidden rounded-lg border border-white/10 bg-slate-900">
+                      <img
+                        src="/assets/images/mode-classic-preview.webp"
+                        alt="Classic Square Monopoly board preview"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="px-1 font-semibold">Classic Monopoly</div>
+                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">8P · Square · 2 Dice</div>
                   </button>
                   <button
                     type="button"
                     data-testid="mode-mega-btn"
                     onClick={() => setGameMode('MEGA')}
-                    className={`card-hover btn-tactile rounded-xl border px-3 py-2.5 text-left text-xs ${
+                    className={`group card-hover btn-tactile rounded-xl border p-2 text-left text-xs ${
                       gameMode === 'MEGA'
                         ? 'border-amber-400 bg-amber-500/15 text-white shadow-sm shadow-amber-500/15'
                         : 'border-slate-800 bg-slate-950/50 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
-                    <div className="flex items-center gap-1 font-semibold text-amber-300">
+                    <div className="mb-2 aspect-video w-full overflow-hidden rounded-lg border border-white/10 bg-slate-900">
+                      <img
+                        src="/assets/images/mode-mega-preview.webp"
+                        alt="Mega Heptagon and Pentagon Monopoly board preview"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 px-1 font-semibold text-amber-300">
                       <Sparkles className="h-3 w-3" />
                       Mega Monopoly
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">12P · Heptagon+Pentagon · 3 Dice</div>
+                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">12P · 2 Maps (81 / 120) · 3 Dice</div>
                   </button>
                 </div>
               </div>
+
+              {gameMode === 'MEGA' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Mega Map Edition
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MEGA_MODE_OPTIONS.map((opt) => {
+                      const active = megaVariant === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`mega-variant-${opt.id.toLowerCase()}-btn`}
+                          onClick={() => setMegaVariant(opt.id)}
+                          className={`rounded-xl border p-2.5 text-left text-xs transition-all ${
+                            active
+                              ? 'border-amber-400 bg-amber-500/15 text-white shadow-sm shadow-amber-500/20'
+                              : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-amber-200">{opt.name}</span>
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                              {opt.spaceCount} Spaces
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400 line-clamp-2">
+                            {opt.subtitle}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">

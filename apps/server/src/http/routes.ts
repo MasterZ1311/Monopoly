@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { CreateRoomBodySchema, RoomCodeSchema } from '@monopoly/shared';
+import { CreateRoomBodySchema, MEGA_MODE_OPTIONS, RoomCodeSchema } from '@monopoly/shared';
 import type { RoomManager } from '../rooms/RoomManager.js';
 
 const CREATE_RATE_WINDOW_MS = 60_000;
@@ -16,6 +16,12 @@ export function registerHttpRoutes(
     return {
       ok: true,
       activeRooms: roomManager.getActiveRoomCount(),
+    };
+  });
+
+  app.get('/api/mega/modes', async () => {
+    return {
+      options: MEGA_MODE_OPTIONS,
     };
   });
 

@@ -36,6 +36,11 @@ function getTargetEulerForValue(value: number): THREE.Euler {
   }
 }
 
+const D1_REST_POS: [number, number, number] = [-0.48, DIE_REST_Y, 0.25];
+const D1_THROW_FROM: [number, number, number] = [-2.2, DIE_REST_Y + 1.4, 2.4];
+const D2_REST_POS: [number, number, number] = [0.48, DIE_REST_Y, -0.15];
+const D2_THROW_FROM: [number, number, number] = [2.0, DIE_REST_Y + 1.6, 2.2];
+
 interface SingleDieProps {
   value: number;
   rollId: string | null;
@@ -97,7 +102,10 @@ function SingleDie({ value, rollId, restPos, throwFrom, seedOffset }: SingleDieP
           0.6 + seedOffset * 0.4,
         ).normalize(),
       };
-    } else if (!animRef.current.active && meshRef.current) {
+    } else if (animRef.current.active) {
+      // If game.lastRoll arrives after game:dice_rolled, keep target face synced
+      animRef.current.targetQuat.copy(targetQuat);
+    } else if (meshRef.current) {
       meshRef.current.position.set(...restPos);
       meshRef.current.quaternion.copy(targetQuat);
     }
@@ -171,15 +179,15 @@ export function Dice3D({ d1, d2, rollId }: Dice3DProps) {
       <SingleDie
         value={d1}
         rollId={rollId}
-        restPos={[-0.48, DIE_REST_Y, 0.25]}
-        throwFrom={[-2.2, DIE_REST_Y + 1.4, 2.4]}
+        restPos={D1_REST_POS}
+        throwFrom={D1_THROW_FROM}
         seedOffset={0}
       />
       <SingleDie
         value={d2}
         rollId={rollId}
-        restPos={[0.48, DIE_REST_Y, -0.15]}
-        throwFrom={[2.0, DIE_REST_Y + 1.6, 2.2]}
+        restPos={D2_REST_POS}
+        throwFrom={D2_THROW_FROM}
         seedOffset={1}
       />
     </group>

@@ -252,4 +252,92 @@ describe('@monopoly/server Mega Mode integration', () => {
     expect(diceEvt.roll.d2).toBeLessThanOrEqual(6);
     expect(MEGA_DIE_FACES).toContain(diceEvt.roll.megaDie);
   });
+
+  it('exposes both Mega Mode options via /api/mega/modes and supports ULTIMATE_120 3-track rooms end-to-end', async () => {
+    const { srv, baseUrl } = await startTestServer();
+
+    // 1. Discover Mega options via REST
+    const modesRes = await fetch(`${baseUrl}/api/mega/modes`);
+    expect(modesRes.status).toBe(200);
+    const modesBody = (await modesRes.json()) as {
+      options: Array<{ id: string; spaceCount: number; trackCount: number }>;
+    };
+    expect(modesBody.options.map((o) => o.id)).toEqual(['POLYGON_81', 'ULTIMATE_120']);
+    expect(modesBody.options[1]?.spaceCount).toBe(120);
+    expect(modesBody.options[1]?.trackCount).toBe(3);
+
+    // 2. Create room in POLYGON_81, then switch to ULTIMATE_120 in lobby
+    const createRes = await fetch(`${baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        hostName: 'UltHost',
+        token: TOKEN_IDS[0],
+        settings: { mode: 'MEGA', megaVariant: 'POLYGON_81', maxPlayers: 12 },
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      code: string;
+      playerId: string;
+      playerToken: string;
+      room: PublicRoomView;
+    };
+    expect(created.room.settings.megaVariant).toBe('POLYGON_81');
+    expect(created.room.settings.startingCash).toBe(10000);
+
+    const hostSocket = await connectSocket(baseUrl);
+    await emitAck(hostSocket, 'room:rejoin', {
+      code: created.code,
+      playerId: created.playerId,
+      playerToken: created.playerToken,
+    });
+
+    const p2Socket = await connectSocket(baseUrl);
+    const joinP2 = await emitAck<{ playerId: string; playerToken: string; room: PublicRoomView }>(
+      p2Socket,
+      'room:join',
+      { code: created.code, name: 'UltGuest', token: TOKEN_IDS[1] },
+    );
+    expect(joinP2.ok).toBe(true);
+
+    // Switch Mega variant in Lobby to ULTIMATE_120 -> defaults cash to 2500 and freeParkingPot to true
+    const settingsSnapPromise = waitForEvent<{ room: PublicRoomView }>(p2Socket, 'room:snapshot');
+    const updateAck = await emitAck(hostSocket, 'lobby:update_settings', {
+      settings: { megaVariant: 'ULTIMATE_120' },
+    });
+    expect(updateAck.ok).toBe(true);
+    await settingsSnapPromise;
+
+    const updatedRoom = srv.roomManager.getRoom(created.code)!;
+    expect(updatedRoom.settings.megaVariant).toBe('ULTIMATE_120');
+    expect(updatedRoom.settings.startingCash).toBe(2500);
+    expect(updatedRoom.settings.freeParkingPot).toBe(true);
+
+    // Start game -> initializes 120-space Ultimate Monopoly state
+    const snapshotPromise = waitForEvent<{ room: PublicRoomView }>(p2Socket, 'room:snapshot');
+    const startAck = await emitAck(hostSocket, 'lobby:start_game', {});
+    expect(startAck.ok).toBe(true);
+    const started = await snapshotPromise;
+    const ultView = started.room.game as unknown as Record<string, unknown>;
+    expect(ultView.mode).toBe('MEGA');
+    expect(ultView.variant).toBe('ULTIMATE_120');
+    expect(ultView.rollThreeDeck).toBeUndefined();
+    expect(typeof ultView.rollThreeRemaining).toBe('number');
+    expect(Object.keys(ultView.properties as Record<string, unknown>)).toHaveLength(80);
+
+    // Force Host turn, roll dice & receive ultimate:dice_rolled
+    (updatedRoom.game as unknown as { currentPlayerId: string }).currentPlayerId = created.playerId;
+    const rollEvtPromise = waitForEvent<{ playerId: string; roll: MegaLastRoll }>(
+      p2Socket,
+      'ultimate:dice_rolled',
+    );
+    const rollAck = await emitAck(hostSocket, 'game:roll_dice', {
+      actionId: randomUUID(),
+      payload: {},
+    });
+    expect(rollAck.ok).toBe(true);
+    const rollEvt = await rollEvtPromise;
+    expect(rollEvt.playerId).toBe(created.playerId);
+  });
 });

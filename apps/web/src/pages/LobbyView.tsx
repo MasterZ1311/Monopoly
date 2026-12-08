@@ -5,6 +5,7 @@ import { SettingsPanel } from '../components/SettingsPanel';
 import { BotControls } from '../components/BotControls';
 import { TokenPicker } from '../components/TokenPicker';
 import { ThemePicker } from '../components/ThemePicker';
+import { ColorModeToggle } from '../components/ColorModeToggle';
 import { TOKEN_META } from '../utils/tokens';
 
 interface LobbyViewProps {
@@ -65,7 +66,9 @@ export function LobbyView({
             <h1 className="text-base font-bold text-white">Game Lobby</h1>
             {room.settings.mode === 'MEGA' && (
               <span className="rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                Mega · 81 Spaces · 3 Dice
+                {room.settings.megaVariant === 'ULTIMATE_120'
+                  ? 'Ultimate Mega · 120 Spaces · 3 Tracks'
+                  : 'Mega · 81 Spaces · 3 Dice'}
               </span>
             )}
           </div>
@@ -73,6 +76,7 @@ export function LobbyView({
             <span className="text-xs text-slate-400">
               {room.players.length} / {room.settings.maxPlayers} Seats Filled
             </span>
+            <ColorModeToggle />
             <ThemePicker />
           </div>
         </div>

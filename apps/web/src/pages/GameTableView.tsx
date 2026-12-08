@@ -14,6 +14,7 @@ import { DebtModal } from '../components/modals/DebtModal';
 import { CardRevealModal } from '../components/modals/CardRevealModal';
 import { GameOverModal } from '../components/modals/GameOverModal';
 import { ThemePicker } from '../components/ThemePicker';
+import { ColorModeToggle } from '../components/ColorModeToggle';
 
 interface GameTableViewProps {
   room: PublicRoomView;
@@ -194,6 +195,7 @@ export function GameTableView({ room }: GameTableViewProps) {
             <strong className="text-rose-400">{game.bankHotels}Ht</strong>
           </span>
 
+          <ColorModeToggle />
           <ThemePicker />
 
           <button

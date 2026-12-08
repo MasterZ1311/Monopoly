@@ -4,6 +4,22 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Player, TokenId } from '@monopoly/shared';
 import { BOARD_TOP_Y } from './boardGeometry';
+import { GlbModel } from './GlbModel';
+
+export const TOKEN_GLB_URLS: Record<TokenId, string> = {
+  TOP_HAT: '/assets/models/token-top-hat.glb',
+  RACECAR: '/assets/models/token-racecar.glb',
+  BATTLESHIP: '/assets/models/token-battleship.glb',
+  SCOTTIE_DOG: '/assets/models/token-scottie-dog.glb',
+  THIMBLE: '/assets/models/token-thimble.glb',
+  BOOT: '/assets/models/token-boot.glb',
+  WHEELBARROW: '/assets/models/token-wheelbarrow.glb',
+  CAT: '/assets/models/token-cat.glb',
+  ROCKET: '/assets/models/token-rocket.glb',
+  DIAMOND: '/assets/models/token-diamond.glb',
+  CROWN: '/assets/models/token-crown.glb',
+  TRAIN_ENGINE: '/assets/models/token-locomotive.glb',
+};
 
 interface Token3DProps {
   player: Player;
@@ -270,8 +286,8 @@ export function Token3D({
     if (hop.active) {
       hop.elapsed += Math.min(delta, 0.05);
       const rawT = Math.min(hop.elapsed / hop.duration, 1);
-      // Smoothstep (slow -> fast -> slow) within each hop
-      const t = rawT * rawT * (3 - 2 * rawT);
+      // Smootherstep (ease-in-out: slow start -> brisk mid -> soft land)
+      const t = rawT * rawT * rawT * (rawT * (rawT * 6 - 15) + 10);
       const x = THREE.MathUtils.lerp(hop.fromX, hop.toX, t);
       const z = THREE.MathUtils.lerp(hop.fromZ, hop.toZ, t);
       const arcY = Math.sin(rawT * Math.PI) * 0.72 * scaleFactor;
@@ -322,8 +338,14 @@ export function Token3D({
         </mesh>
       )}
 
-      {/* Sculpted token piece */}
-      <TokenSculpture token={player.token} colorHex={player.colorHex} />
+      {/* HQ Sculpted GLB Token Piece (with procedural fallback) */}
+      <GlbModel
+        url={TOKEN_GLB_URLS[player.token]}
+        accentColor={player.colorHex}
+        position={[0, 0.082, 0]}
+        scale={0.35}
+        fallback={<TokenSculpture token={player.token} colorHex={player.colorHex} />}
+      />
 
       {/* Floating 3D Cash Delta Popup */}
       {cashPopup && (
