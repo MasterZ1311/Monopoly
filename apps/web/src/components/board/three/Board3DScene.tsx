@@ -20,7 +20,7 @@ import { getCenterBoardTexture, getSpaceTexture } from './boardTextures';
 import { Dice3D } from './Dice3D';
 import { Token3D } from './Token3D';
 import { Buildings3D } from './Buildings3D';
-import { isSoftwareWebGL, StudioEnvironment, StudioKeyLight } from './StudioEnvironment';
+import { CinematicLightingRig, isSoftwareWebGL } from './StudioEnvironment';
 import { useClassicPbrTextures } from './pbrTextures';
 import { TABLETOP_THEMES, useThemeStore } from '../../../utils/theme';
 import {
@@ -506,21 +506,14 @@ export function Board3DScene({
     <Canvas
       shadows
       dpr={[1, 1.5]}
-      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
       camera={{ position: [0, 11.2, 11.4], fov: 42, near: 0.1, far: 100 }}
       className="h-full w-full"
     >
       <color attach="background" args={[theme.sceneBg]} />
-      <fog attach="fog" args={[theme.sceneBg, 24, 46]} />
+      <fog attach="fog" args={[theme.sceneBg, 22, 42]} />
 
-      {/* Studio HDRI Reflections (metals, gold, glass, dice) */}
-      <StudioEnvironment url="/assets/env/studio-tabletop.hdr" intensity={0.72} />
-
-      {/* Calibrated Studio Key & Fill Rig */}
-      <ambientLight intensity={0.28} />
-      <hemisphereLight args={['#FFFFFF', '#D6CFC2', 0.35]} />
-      <StudioKeyLight position={[7, 15, 8]} intensity={1.15} frustumHalfSize={8} far={35} />
-      <directionalLight position={[-8, 6, -6]} intensity={0.3} color="#DBEAFE" />
+      <CinematicLightingRig variant="classic" />
 
       <ClassicTabletopSurfaces theme={theme} centerTex={centerTex} />
 

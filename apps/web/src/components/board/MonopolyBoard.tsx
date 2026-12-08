@@ -253,6 +253,12 @@ export function MonopolyBoard({
         />
       </WebGLErrorBoundary>
 
+      {/* Subtle cinematic vignette framing */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(2,6,23,0.44)_100%)]"
+      />
+
       {/* Top-Left Camera & View Controls + Follow Distance + Hover Card */}
       <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex flex-col items-start gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/85 p-1 shadow-lg backdrop-blur-xs">

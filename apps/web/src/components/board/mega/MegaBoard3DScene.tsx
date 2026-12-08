@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -46,7 +47,7 @@ import { sfx } from '../../../utils/sfx';
 import { Token3D } from '../three/Token3D';
 import { Dice3D } from '../three/Dice3D';
 import { GlbModel } from '../three/GlbModel';
-import { StudioEnvironment, StudioKeyLight } from '../three/StudioEnvironment';
+import { CinematicLightingRig } from '../three/StudioEnvironment';
 import { useTabletopPbrTextures } from '../three/pbrTextures';
 import { BOARD_TOP_Y } from '../three/boardGeometry';
 import {
@@ -743,6 +744,7 @@ function TransitBridges3D({
 
 function CameraRig({
   preset,
+  cameraVersion,
   isUltimate,
   followTarget,
   followSpaceIndex,
@@ -751,6 +753,7 @@ function CameraRig({
   onFollowDistanceChange,
 }: {
   preset: MegaCameraPreset;
+  cameraVersion: number;
   isUltimate: boolean;
   followTarget: [number, number, number];
   followSpaceIndex: SpaceIndex;
@@ -833,7 +836,7 @@ function CameraRig({
       targetPos.current.set(0, 8.2, 8.2);
       lookAt.current.set(0, 0.3, 0);
     }
-  }, [preset, isUltimate]);
+  }, [preset, cameraVersion, isUltimate]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
@@ -1061,6 +1064,7 @@ export function MegaBoard3DScene({
 }: MegaBoard3DSceneProps) {
   const isUltimate = 'variant' in game && game.variant === 'ULTIMATE_120';
   const [hoveredSpaceIndex, setHoveredSpaceIndex] = useState<SpaceIndex | null>(null);
+  const [cameraVersion, setCameraVersion] = useState(0);
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
   const [hopDurations, setHopDurations] = useState<Record<string, number>>({});
   const [pulseSpaceIndex, setPulseSpaceIndex] = useState<SpaceIndex | null>(null);
@@ -1255,22 +1259,17 @@ export function MegaBoard3DScene({
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
         camera={{ position: [0, isUltimate ? 13.4 : 12.2, isUltimate ? 14.4 : 13.0], fov: 48 }}
       >
         <color attach="background" args={[theme.sceneBg]} />
-        <fog attach="fog" args={[theme.sceneBg, 30, 56]} />
+        <fog attach="fog" args={[theme.sceneBg, 26, 48]} />
 
-        <StudioEnvironment url="/assets/env/studio-tabletop.hdr" intensity={0.75} />
-
-        <ambientLight intensity={0.26} />
-        <hemisphereLight args={['#FFFFFF', '#D6CFC2', 0.42]} />
-        <StudioKeyLight position={[12, 22, 10]} intensity={1.25} frustumHalfSize={15} far={52} />
-        <directionalLight position={[-10, 8, -10]} intensity={0.32} color="#DBEAFE" />
-        <pointLight position={[0, 5.5, 0]} intensity={0.65} color="#FEF3C7" />
+        <CinematicLightingRig variant="mega" />
 
         <CameraRig
           preset={cameraPreset}
+          cameraVersion={cameraVersion}
           isUltimate={isUltimate}
           followTarget={followTarget}
           followSpaceIndex={currentDisplayPos}
@@ -1376,6 +1375,12 @@ export function MegaBoard3DScene({
         )}
       </Canvas>
 
+      {/* Subtle cinematic vignette framing */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(2,6,23,0.44)_100%)]"
+      />
+
       {(onChangeCameraPreset || cameraPreset === 'FOLLOW') && (
         <div className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
           {onChangeCameraPreset && (
@@ -1388,11 +1393,14 @@ export function MegaBoard3DScene({
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => onChangeCameraPreset(preset)}
+                  onClick={() => {
+                    onChangeCameraPreset(preset);
+                    setCameraVersion((v) => v + 1);
+                  }}
                   title={`${label} view (shortcut ${keyHint})`}
                   className={`btn-tactile rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors duration-150 ${
                     cameraPreset === preset
-                      ? 'bg-amber-400 text-slate-950 shadow-sm'
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
@@ -1400,6 +1408,19 @@ export function MegaBoard3DScene({
                   <span className="ml-1 hidden sm:inline text-[9px] opacity-60">{keyHint}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeCameraPreset('ISOMETRIC');
+                  setFollowDistance(followBounds.default);
+                  setCameraVersion((v) => v + 1);
+                }}
+                title="Reset Camera"
+                aria-label="Reset Camera"
+                className="btn-tactile rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
 

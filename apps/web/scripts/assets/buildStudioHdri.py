@@ -127,12 +127,12 @@ def build_studio_hdri(output_path: Path) -> dict[str, float | int]:
     # - Cool fill softbox adds ~2.6 -> ~3.8 peak (cool sky ~6800K)
     # - Gold rim strips add ~2.4 / ~1.9 -> ~3.5 / ~3.0 peak (champagne gold highlights)
     softboxes = [
-        (*ceil_n, *ceil_u, *ceil_v, 0.45, 0.14, 0.05, 0.055, 0.16, 3.22, 3.19, 3.12),
-        (*key_n, *key_u, *key_v, 0.28, 0.20, 0.05, 0.050, 0.14, 5.68, 5.26, 4.72),
-        (*fill_n, *fill_u, *fill_v, 0.34, 0.22, 0.06, 0.075, 0.18, 2.28, 2.58, 3.04),
-        (*rim1_n, *rim1_u, *rim1_v, 0.24, 0.075, 0.025, 0.030, 0.12, 2.85, 2.30, 1.48),
-        (*rim2_n, *rim2_u, *rim2_v, 0.22, 0.070, 0.025, 0.030, 0.12, 2.35, 1.90, 1.28),
-        (*card_n, *card_u, *card_v, 0.32, 0.065, 0.020, 0.040, 0.15, 1.40, 1.37, 1.32),
+        (*ceil_n, *ceil_u, *ceil_v, 0.42, 0.12, 0.04, 0.05, 0.15, 5.20, 5.10, 4.90),
+        (*key_n, *key_u, *key_v, 0.25, 0.18, 0.04, 0.045, 0.14, 10.50, 9.40, 7.80),
+        (*fill_n, *fill_u, *fill_v, 0.30, 0.18, 0.05, 0.065, 0.18, 2.60, 3.80, 5.60),
+        (*rim1_n, *rim1_u, *rim1_v, 0.22, 0.065, 0.02, 0.025, 0.12, 6.80, 5.20, 2.80),
+        (*rim2_n, *rim2_u, *rim2_v, 0.20, 0.060, 0.02, 0.025, 0.12, 5.40, 4.10, 2.20),
+        (*card_n, *card_u, *card_v, 0.28, 0.055, 0.02, 0.035, 0.15, 2.20, 2.15, 2.05),
     ]
 
     # Precompute azimuth trig for seamless horizontal wrap across phi = 0..2pi
@@ -180,28 +180,25 @@ def build_studio_hdri(output_path: Path) -> dict[str, float | int]:
             dy = math.cos(theta)
             sin_t = math.sin(theta)
 
-            # Base vertical studio dome & lower pale-oak bounce (azimuth-independent baseline)
-            # Upper dome: zenith (~1.33 lum) -> mid-sky (~1.21) -> horizon (~1.13)
+            # Base vertical studio dome & lower bounce (high-contrast negative fill for sharp speculars)
             sky_t = dy if dy > 0.0 else 0.0
-            sky_curve = sky_t ** 0.75
-            sky_r = 1.15 * (1.0 - sky_curve) + 1.29 * sky_curve
-            sky_g = 1.13 * (1.0 - sky_curve) + 1.32 * sky_curve
-            sky_b = 1.09 * (1.0 - sky_curve) + 1.38 * sky_curve
+            sky_curve = sky_t ** 0.8
+            sky_r = 0.28 * (1.0 - sky_curve) + 0.22 * sky_curve
+            sky_g = 0.30 * (1.0 - sky_curve) + 0.26 * sky_curve
+            sky_b = 0.35 * (1.0 - sky_curve) + 0.34 * sky_curve
 
-            # Subtle airy studio horizon band glow
-            horizon_glow = exp(-((dy - 0.04) * (dy - 0.04)) / 0.018) * 0.12
-            sky_r += horizon_glow * 1.02
+            # Subtle horizon glow
+            horizon_glow = exp(-((dy - 0.04) * (dy - 0.04)) / 0.018) * 0.08
+            sky_r += horizon_glow * 1.05
             sky_g += horizon_glow * 1.00
-            sky_b += horizon_glow * 0.96
+            sky_b += horizon_glow * 0.92
 
-            # Smooth transition across horizon to warm pale-oak bounce on lower hemisphere
-            # ground_blend = 0 above dy=0.06, 1 below dy=-0.16
+            # Smooth transition across horizon to warm low-key tabletop bounce
             ground_blend = smoothstep(0.06, -0.16, dy)
             nadir_t = -dy if dy < 0.0 else 0.0
-            # Pale oak tabletop bounce (~0.65 luminance): warm honey/oatmeal wood tone
-            oak_r = 0.76 - 0.05 * nadir_t
-            oak_g = 0.65 - 0.04 * nadir_t
-            oak_b = 0.50 - 0.04 * nadir_t
+            oak_r = 0.22 - 0.06 * nadir_t
+            oak_g = 0.18 - 0.05 * nadir_t
+            oak_b = 0.14 - 0.04 * nadir_t
 
             for x in range(WIDTH):
                 dx = sin_t * cos_phi[x]

@@ -284,4 +284,90 @@ test.describe('Monopoly Online — Multi-Context E2E', () => {
       await spectatorContext.close();
     }
   });
+
+  test('6. Trade auto-pops for recipient & broadcasts to third parties, Activity Log stays visible under players, and 2D shows owner markers', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const alice = await createRoomAsHost(browser, 'Alice');
+    const bob = await joinRoomViaLink(browser, alice.roomUrl, 'Bob');
+    const charlie = await joinRoomViaLink(browser, alice.roomUrl, 'Charlie');
+
+    try {
+      await alice.page.getByTestId('start-game-btn').click();
+      await expect(alice.page.getByTestId('board-space-0')).toBeVisible();
+      await expect(charlie.page.getByTestId('board-space-0')).toBeVisible();
+
+      // Lower-left Activity Log & right-side Deeds list are visible simultaneously
+      await expect(charlie.page.getByText('Activity Log').first()).toBeVisible();
+      await expect(charlie.page.getByText('You own 0 properties.').first()).toBeVisible();
+
+      // Switch Charlie & Bob to 2D board early so SwiftShader renders fast while validating 2D view
+      await charlie.page.getByTitle('Switch to Classic 2D Board').click();
+      await bob.page.getByTitle('Switch to Classic 2D Board').click();
+
+      // Alice proposes a $50 cash trade to Bob
+      await alice.page.getByTestId('trade-open-btn').click();
+      const offerInput = alice.page.locator('input[type="number"]').first();
+      await offerInput.fill('50');
+      await alice.page.getByTestId('trade-submit-btn').click();
+
+      // Recipient (Bob) gets the Trade Center auto-popped with Accept / Reject
+      await expect(bob.page.getByTestId('trade-accept-btn')).toBeVisible();
+
+      // Third-party player (Charlie) gets the Live Trade Banner popup & can inspect Alice -> Bob
+      await expect(charlie.page.getByTestId('live-trade-banner')).toBeVisible();
+      await expect(charlie.page.getByTestId('live-trade-banner')).toContainText('Alice');
+      await expect(charlie.page.getByTestId('live-trade-banner')).toContainText('Bob');
+      await charlie.page.getByRole('button', { name: 'View Table Trades' }).click();
+      await expect(charlie.page.getByText(/Live Table Trades \(1\)/)).toBeVisible();
+      await charlie.page.getByRole('button', { name: 'Close' }).click();
+
+      // Bob accepts the trade (auto-closes Trade Center when accepted)
+      await bob.page.getByTestId('trade-accept-btn').click();
+      await expect(bob.page.getByTestId('trade-accept-btn')).toBeHidden();
+
+      // Roll until a property is bought, then verify 2D board shows unmistakable owner marker pill
+      const sessions = [alice, bob, charlie];
+      let ownedTileFound = false;
+      for (let attempt = 0; attempt < 15 && !ownedTileFound; attempt++) {
+        for (const s of sessions) {
+          await dismissCardModalIfVisible(s.page);
+        }
+        const active = await findActiveTurnPlayer(sessions);
+        const rollBtn = active.page.getByTestId('roll-dice-btn');
+        if (await rollBtn.isVisible().catch(() => false)) {
+          await rollBtn.click();
+          await active.page.waitForTimeout(250);
+        }
+        for (const s of sessions) {
+          await dismissCardModalIfVisible(s.page);
+        }
+        const flatTaxBtn = active.page.getByRole('button', { name: 'Pay $200' });
+        if (await flatTaxBtn.isVisible().catch(() => false)) {
+          await flatTaxBtn.click();
+        }
+        const buyBtn = active.page.getByTestId('buy-property-btn');
+        if (await buyBtn.isVisible().catch(() => false)) {
+          await buyBtn.click();
+          await expect(charlie.page.locator('[data-testid^="tile-owner-marker-"]').first()).toBeVisible();
+          await expect(charlie.page.locator('[data-testid^="tile-owner-marker-"]').first()).toContainText(
+            active.name,
+          );
+          ownedTileFound = true;
+          break;
+        }
+        const endTurnBtn = active.page.getByTestId('end-turn-btn');
+        if (await endTurnBtn.isVisible().catch(() => false)) {
+          await endTurnBtn.click();
+          await active.page.waitForTimeout(200);
+        }
+      }
+      expect(ownedTileFound).toBe(true);
+    } finally {
+      await alice.context.close();
+      await bob.context.close();
+      await charlie.context.close();
+    }
+  });
 });

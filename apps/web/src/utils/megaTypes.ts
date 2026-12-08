@@ -3,10 +3,13 @@ import {
   getSpace,
   getUltimateSpace,
   groupHasBuildings,
+  MEGA_COLOR_GROUPS,
   MEGA_DISTRICTS,
+  ULTIMATE_COLOR_GROUP_LIST,
   ULTIMATE_COLOR_GROUPS,
   type GameMode,
   type MegaActionCardInstance,
+  type MegaColorGroup,
   type MegaGameState,
   type MegaPlayerState,
   type MegaVariant,
@@ -16,6 +19,7 @@ import {
   type PublicRoomView,
   type RollThreeCard,
   type SpaceIndex,
+  type UltimateColorGroup,
   type UltimateGameState,
   type UltimatePlayerState,
 } from '@monopoly/shared';
@@ -279,4 +283,112 @@ export function computeAnyNetWorth(
     }
   }
   return total;
+}
+
+export function getMegaGroupKeys(megaVariant: MegaVariant): string[] {
+  return megaVariant === 'ULTIMATE_120'
+    ? [...ULTIMATE_COLOR_GROUP_LIST]
+    : [...MEGA_COLOR_GROUPS];
+}
+
+export function getMegaGroupIndices(megaVariant: MegaVariant, groupKey: string): SpaceIndex[] {
+  if (megaVariant === 'ULTIMATE_120') {
+    return ULTIMATE_COLOR_GROUPS[groupKey as UltimateColorGroup] ?? [];
+  }
+  return MEGA_DISTRICTS[groupKey as MegaColorGroup] ?? [];
+}
+
+export function getMegaJailBail(megaVariant: MegaVariant): number {
+  return megaVariant === 'ULTIMATE_120' ? 50 : 250;
+}
+
+export function getMegaDepotCost(megaVariant: MegaVariant): number {
+  return megaVariant === 'ULTIMATE_120' ? 100 : 500;
+}
+
+export function getMegaBuildCosts(
+  game: PublicMegaGameView | PublicUltimateGameView,
+  megaVariant: MegaVariant,
+  baseHouseCost: number,
+): { houseCost: number; skyscraperCost: number; housingBoomActive: boolean } {
+  if (megaVariant === 'ULTIMATE_120') {
+    return {
+      houseCost: baseHouseCost,
+      skyscraperCost: baseHouseCost,
+      housingBoomActive: false,
+    };
+  }
+  const poly = game as PublicMegaGameView;
+  const housingBoomActive = poly.activeMarketEvent?.event.id === 'HOUSING_BOOM';
+  const houseCost = housingBoomActive ? Math.round(baseHouseCost * 0.75) : baseHouseCost;
+  const rawSky = Math.round(baseHouseCost * 1.5);
+  const skyscraperCost = housingBoomActive ? Math.round(rawSky * 0.75) : rawSky;
+  return { houseCost, skyscraperCost, housingBoomActive };
+}
+
+export interface GroupOwnershipSummary {
+  indices: SpaceIndex[];
+  ownedByYou: SpaceIndex[];
+  allianceOwnedCount: number;
+  isFullMonopoly: boolean;
+  isBuildableGroup: boolean;
+  anyMortgaged: boolean;
+  anyBuildings: boolean;
+  minHouses: number;
+  maxHouses: number;
+}
+
+export function getMegaGroupStatus(
+  game: PublicMegaGameView | PublicUltimateGameView,
+  players: ReadonlyArray<{ id: string; teamId?: string | null }>,
+  you: { id: string; teamId?: string | null } | null,
+  megaVariant: MegaVariant,
+  groupKey: string,
+): GroupOwnershipSummary {
+  const indices = getMegaGroupIndices(megaVariant, groupKey);
+  const ownedByYou = you
+    ? indices.filter((idx) => game.properties[idx]?.ownerId === you.id)
+    : [];
+
+  let allianceOwnedCount = 0;
+  if (you) {
+    const teamMode = Boolean((game as { teamMode?: boolean }).teamMode);
+    for (const idx of indices) {
+      const ownerId = game.properties[idx]?.ownerId;
+      if (!ownerId) continue;
+      if (ownerId === you.id) {
+        allianceOwnedCount += 1;
+      } else if (teamMode && you.teamId) {
+        const owner = players.find((p) => p.id === ownerId);
+        if (owner?.teamId && owner.teamId === you.teamId) {
+          allianceOwnedCount += 1;
+        }
+      }
+    }
+  }
+
+  const isFullMonopoly = indices.length > 0 && allianceOwnedCount === indices.length;
+  const majorityThreshold = indices.length <= 2 ? indices.length : indices.length - 1;
+  const isBuildableGroup =
+    megaVariant === 'ULTIMATE_120'
+      ? indices.length > 0 && allianceOwnedCount >= majorityThreshold
+      : isFullMonopoly;
+
+  const anyMortgaged = indices.some((idx) => game.properties[idx]?.mortgaged === true);
+  const anyBuildings = indices.some((idx) => (game.properties[idx]?.houses ?? 0) > 0);
+  const houseCounts = indices.map((idx) => game.properties[idx]?.houses ?? 0);
+  const minHouses = houseCounts.length > 0 ? Math.min(...houseCounts) : 0;
+  const maxHouses = houseCounts.length > 0 ? Math.max(...houseCounts) : 0;
+
+  return {
+    indices,
+    ownedByYou,
+    allianceOwnedCount,
+    isFullMonopoly,
+    isBuildableGroup,
+    anyMortgaged,
+    anyBuildings,
+    minHouses,
+    maxHouses,
+  };
 }

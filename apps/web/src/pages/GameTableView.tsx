@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { Check, Copy, Eye, Home, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeftRight, Check, Copy, Eye, Home, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { REACTION_EMOJIS, type PublicRoomView, type TradeBundle } from '@monopoly/shared';
 import { useRoomStore } from '../store/roomStore';
 import { MonopolyBoard } from '../components/board/MonopolyBoard';
 import { PlayersRail } from '../components/game/PlayersRail';
+import { ActivityLogPanel } from '../components/game/ActivityLogPanel';
 import { ActivityChatPanel } from '../components/game/ActivityChatPanel';
 import { AuctionModal } from '../components/modals/AuctionModal';
 import { TradeBuilderModal } from '../components/modals/TradeBuilderModal';
+import { LiveTradeBanner } from '../components/modals/LiveTradeBanner';
 import { PropertyDrawer } from '../components/modals/PropertyDrawer';
 import { DebtModal } from '../components/modals/DebtModal';
 import { CardRevealModal } from '../components/modals/CardRevealModal';
@@ -35,12 +37,14 @@ export function GameTableView({ room }: GameTableViewProps) {
     propertyDrawerOpen,
     tradeModalOpen,
     tradeTargetPlayerId,
+    liveTradeAlert,
     toggleMute,
     showToast,
     setSelectedSpace,
     setPropertyDrawerOpen,
     openTradeModal,
     closeTradeModal,
+    dismissTradeAlert,
     dismissCardModal,
     sendLobbyIntent,
     sendIntent,
@@ -107,6 +111,7 @@ export function GameTableView({ room }: GameTableViewProps) {
 
   const shareUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/room/${room.code}` : `/room/${room.code}`;
+  const pendingTradesCount = game.activeTrades.filter((t) => t.status === 'PENDING').length;
 
   const handleCopyLink = async () => {
     try {
@@ -190,6 +195,18 @@ export function GameTableView({ room }: GameTableViewProps) {
         </div>
 
         <div className="flex items-center gap-3 text-xs">
+          {pendingTradesCount > 0 && (
+            <button
+              type="button"
+              data-testid="active-trades-pill"
+              onClick={() => openTradeModal(null)}
+              className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
+              title="View all active table trades"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+              <span>Trades ({pendingTradesCount})</span>
+            </button>
+          )}
           <span className="hidden md:inline rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-[11px] text-slate-300">
             Bank: <strong className="text-emerald-400">{game.bankHouses}H</strong> ·{' '}
             <strong className="text-rose-400">{game.bankHotels}Ht</strong>
@@ -230,20 +247,25 @@ export function GameTableView({ room }: GameTableViewProps) {
           focusBoard ? 'lg:grid-cols-1' : 'lg:grid-cols-[260px_1fr_320px]'
         }`}
       >
-        {/* Left: Players Rail (Desktop) */}
+        {/* Left: Players Rail (Top) + Live Activity Log (Lower-Left) */}
         {!focusBoard && (
-          <aside className="hidden lg:block overflow-y-auto thin-scrollbar pr-1">
-            <PlayersRail
-              game={game}
-              players={room.players}
-              youPlayerId={youPlayerId}
-              isHost={isHost}
-              onGiftTime={giftTime}
-              onOpenTradeWith={(targetId) => openTradeModal(targetId)}
-              onKickAfkPlayer={(targetPlayerId, mode) =>
-                void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
-              }
-            />
+          <aside className="hidden lg:flex lg:flex-col gap-2.5 min-h-0 overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto thin-scrollbar pr-1">
+              <PlayersRail
+                game={game}
+                players={room.players}
+                youPlayerId={youPlayerId}
+                isHost={isHost}
+                onGiftTime={giftTime}
+                onOpenTradeWith={(targetId) => openTradeModal(targetId)}
+                onKickAfkPlayer={(targetPlayerId, mode) =>
+                  void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
+                }
+              />
+            </div>
+            <div className="h-52 xl:h-60 shrink-0 min-h-0">
+              <ActivityLogPanel log={game.log} />
+            </div>
           </aside>
         )}
 
@@ -301,17 +323,20 @@ export function GameTableView({ room }: GameTableViewProps) {
           </div>
 
           {mobileTab === 'players' ? (
-            <PlayersRail
-              game={game}
-              players={room.players}
-              youPlayerId={youPlayerId}
-              isHost={isHost}
-              onGiftTime={giftTime}
-              onOpenTradeWith={(targetId) => openTradeModal(targetId)}
-              onKickAfkPlayer={(targetPlayerId, mode) =>
-                void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
-              }
-            />
+            <div className="space-y-2.5">
+              <PlayersRail
+                game={game}
+                players={room.players}
+                youPlayerId={youPlayerId}
+                isHost={isHost}
+                onGiftTime={giftTime}
+                onOpenTradeWith={(targetId) => openTradeModal(targetId)}
+                onKickAfkPlayer={(targetPlayerId, mode) =>
+                  void sendLobbyIntent('game:kick_player', { targetPlayerId, mode })
+                }
+              />
+              <ActivityLogPanel log={game.log} compact />
+            </div>
           ) : (
             <div className="h-96">
               <ActivityChatPanel
@@ -342,7 +367,7 @@ export function GameTableView({ room }: GameTableViewProps) {
           />
         )}
 
-        {tradeModalOpen && youPlayerId && (
+        {tradeModalOpen && (
           <TradeBuilderModal
             key="trade-modal"
             game={game}
@@ -356,6 +381,16 @@ export function GameTableView({ room }: GameTableViewProps) {
             onRespond={(tradeId: string, decision: 'ACCEPT' | 'REJECT' | 'CANCEL') =>
               sendIntent('trade:respond', { tradeId, decision })
             }
+          />
+        )}
+
+        {liveTradeAlert && !tradeModalOpen && (
+          <LiveTradeBanner
+            key={`live-trade-${liveTradeAlert.id}`}
+            trade={liveTradeAlert}
+            players={room.players}
+            onInspect={() => openTradeModal(null)}
+            onDismiss={dismissTradeAlert}
           />
         )}
 

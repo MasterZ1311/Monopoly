@@ -221,15 +221,35 @@ export function BoardSpaceTile({
         ? '🎁'
         : null;
 
+  const ownerMarkerClass =
+    side === 'TOP'
+      ? 'top-0.5 inset-x-0.5 justify-center'
+      : side === 'LEFT'
+        ? 'bottom-0.5 left-0.5 max-w-[78%] justify-start'
+        : side === 'RIGHT'
+          ? 'bottom-0.5 right-0.5 max-w-[78%] justify-end'
+          : 'bottom-0.5 inset-x-0.5 justify-center';
+
+  const ownedPaddingAdjustment = owner
+    ? side === 'TOP'
+      ? 'pt-4'
+      : 'pb-4'
+    : '';
+
   return (
     <button
       type="button"
       data-testid={`board-space-${space.index}`}
       onClick={() => onSelect(space.index)}
-      style={{ gridColumn: col, gridRow: row }}
+      style={{
+        gridColumn: col,
+        gridRow: row,
+        ...(owner && !isMortgaged ? { backgroundColor: `${owner.colorHex}18` } : {}),
+        ...(owner ? { boxShadow: `inset 0 0 0 2px ${owner.colorHex}` } : {}),
+      }}
       className={`relative flex flex-col items-center justify-between border border-slate-700/40 text-slate-900 overflow-hidden transition hover:brightness-95 ${
         isMortgaged ? 'bg-slate-300/90 opacity-85' : 'bg-[#F4F1EA]'
-      } ${contentPaddingClass} ${isSelected ? 'ring-2 ring-inset ring-amber-500' : ''}`}
+      } ${contentPaddingClass} ${ownedPaddingAdjustment} ${isSelected ? 'ring-2 ring-inset ring-amber-500' : ''}`}
     >
       {/* Color Group Band */}
       {colorStyle && (
@@ -241,21 +261,23 @@ export function BoardSpaceTile({
         </div>
       )}
 
-      {/* Owner Indicator Dot / Bar */}
+      {/* High-Visibility 2D Ownership Marker */}
       {owner && (
         <div
-          title={`Owned by ${owner.name}`}
-          className="absolute bottom-0.5 right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white text-[8px] font-bold text-white shadow-xs z-10"
+          data-testid={`tile-owner-marker-${space.index}`}
+          title={`Owned by ${owner.name}${isMortgaged ? ' (Mortgaged)' : ''}`}
+          className={`absolute ${ownerMarkerClass} z-10 inline-flex items-center gap-0.5 rounded-full border border-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-extrabold text-white shadow-sm leading-none pointer-events-none`}
           style={{ backgroundColor: owner.colorHex }}
         >
-          {owner.name.slice(0, 1).toUpperCase()}
+          <span className="shrink-0 leading-none">{TOKEN_META[owner.token].emoji}</span>
+          <span className="truncate max-w-[46px] sm:max-w-[60px]">{owner.name}</span>
         </div>
       )}
 
       {/* Mortgage Badge */}
       {isMortgaged && (
-        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-rose-700/90 px-1 py-0.5 text-[9px] font-black text-white shadow z-10">
-          M
+        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-rose-700/95 border border-white/60 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-white shadow z-10">
+          MORT
         </span>
       )}
 

@@ -22,7 +22,7 @@ export function ActivityChatPanel({
   onOpenProperties,
   onOpenTrade,
 }: ActivityChatPanelProps) {
-  const [tab, setTab] = useState<'log' | 'chat' | 'props'>('log');
+  const [tab, setTab] = useState<'log' | 'chat' | 'props'>('props');
   const [text, setText] = useState('');
 
   const myProps = youPlayerId

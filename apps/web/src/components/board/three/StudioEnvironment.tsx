@@ -25,11 +25,11 @@ export function isSoftwareWebGL(gl: THREE.WebGLRenderer): boolean {
  * Loads an equirectangular Radiance HDRI asynchronously via PMREMGenerator
  * and attaches it as scene.environment without triggering Suspense waterfalls.
  * Skips costly PMREM cubemap convolution on software WebGL (e.g. SwiftShader)
- * while hardware GPUs get full studio HDR reflections.
+ * while hardware GPUs get sharp studio HDR specular highlights.
  */
 export function StudioEnvironment({
   url = '/assets/env/studio-tabletop.hdr',
-  intensity = 0.72,
+  intensity = 0.9,
 }: StudioEnvironmentProps) {
   const { gl, scene } = useThree();
 
@@ -90,11 +90,13 @@ export function StudioKeyLight({
   intensity,
   frustumHalfSize,
   far,
+  color = '#FFF0D6',
 }: {
   position: [number, number, number];
   intensity: number;
   frustumHalfSize: number;
   far: number;
+  color?: string;
 }) {
   const { gl } = useThree();
   const shadowSize = useMemo(() => (isSoftwareWebGL(gl) ? 512 : 2048), [gl]);
@@ -103,8 +105,11 @@ export function StudioKeyLight({
     <directionalLight
       position={position}
       intensity={intensity}
+      color={color}
       castShadow
       shadow-mapSize={[shadowSize, shadowSize]}
+      shadow-bias={-0.0003}
+      shadow-normalBias={0.02}
       shadow-camera-near={1}
       shadow-camera-far={far}
       shadow-camera-left={-frustumHalfSize}
@@ -112,5 +117,59 @@ export function StudioKeyLight({
       shadow-camera-top={frustumHalfSize}
       shadow-camera-bottom={-frustumHalfSize}
     />
+  );
+}
+
+/**
+ * Shared high-contrast 3-point + dramatic overhead stage spotlight lighting rig
+ * tuned for sunlit oak/ivory/marble boards with crisp warm/cool metallic separation.
+ */
+export function CinematicLightingRig({ variant }: { variant: 'classic' | 'mega' }) {
+  const isMega = variant === 'mega';
+
+  return (
+    <>
+      <StudioEnvironment url="/assets/env/studio-tabletop.hdr" intensity={isMega ? 0.92 : 0.88} />
+
+      {/* Low negative fill + warm/cool hemisphere separation */}
+      <ambientLight intensity={0.08} />
+      <hemisphereLight args={['#B8D4F5', '#2E2218', 0.28]} />
+
+      {/* Warm golden-hour diagonal key casting crisp grounded shadows */}
+      <StudioKeyLight
+        position={isMega ? [13, 18, 9] : [9, 13, 7]}
+        intensity={isMega ? 2.3 : 2.15}
+        color="#FFF0D6"
+        frustumHalfSize={isMega ? 14 : 8}
+        far={isMega ? 48 : 35}
+      />
+
+      {/* Overhead theatrical tabletop lamp spotlight pool */}
+      <spotLight
+        position={isMega ? [0, 17, 1.5] : [0, 13, 1]}
+        angle={isMega ? 0.62 : 0.56}
+        penumbra={0.82}
+        intensity={isMega ? 240 : 175}
+        decay={1.75}
+        distance={isMega ? 42 : 30}
+        color="#FFF7E6"
+      />
+
+      {/* Cool cyan-blue rim light sculpting edges on shadowed side */}
+      <directionalLight
+        position={isMega ? [-12, 6, -11] : [-9, 5, -8]}
+        intensity={1.05}
+        color="#60A5FA"
+      />
+
+      {/* Warm amber accent kick catching gold rims, dice, and vault spokes */}
+      <pointLight
+        position={isMega ? [8.5, 3.2, -9.5] : [6.5, 2.8, -7.5]}
+        intensity={isMega ? 22 : 14}
+        distance={isMega ? 30 : 22}
+        decay={1.8}
+        color="#FBBF24"
+      />
+    </>
   );
 }
