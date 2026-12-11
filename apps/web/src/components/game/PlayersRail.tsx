@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Clock, Gift, Handshake, Lock, Skull, WifiOff } from 'lucide-react';
 import { getSpace, type Player, type PublicGameView } from '@monopoly/shared';
 import { COLOR_GROUP_STYLE, formatMoney, TOKEN_META } from '../../utils/tokens';
+import { TokenIconBadge } from '../TokenIconBadge';
 
 function AnimatedMoney({ value }: { value: number }) {
   const [display, setDisplay] = useState(value);
@@ -116,12 +117,12 @@ export function PlayersRail({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-base"
-                  style={{ backgroundColor: `${player.colorHex}25`, borderColor: player.colorHex }}
-                >
-                  {meta.emoji}
-                </div>
+                <TokenIconBadge
+                  token={player.token}
+                  colorHex={player.colorHex}
+                  size="md"
+                  title={`${player.name} (${meta.label})`}
+                />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 flex-wrap">
                     <span className="truncate text-xs font-bold text-white">{player.name}</span>

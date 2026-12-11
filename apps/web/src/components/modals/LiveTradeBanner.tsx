@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowLeftRight, Eye, X } from 'lucide-react';
 import type { GameMode, MegaVariant, Player, TradeBundle, TradeOffer } from '@monopoly/shared';
-import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import { currencyForMode, formatMoney, TOKEN_META } from '../../utils/tokens';
 import { getAnySpaceInfo } from '../../utils/megaTypes';
 
 interface LiveTradeBannerProps {
@@ -19,7 +19,7 @@ function summarizeBundle(
   megaVariant: MegaVariant,
 ): string {
   const parts: string[] = [];
-  if (bundle.cash > 0) parts.push(formatMoney(bundle.cash));
+  if (bundle.cash > 0) parts.push(formatMoney(bundle.cash, currencyForMode(mode)));
   if (bundle.propertyIndices.length > 0) {
     parts.push(
       bundle.propertyIndices

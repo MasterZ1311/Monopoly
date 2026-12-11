@@ -22,7 +22,7 @@ import { Token3D } from './Token3D';
 import { Buildings3D } from './Buildings3D';
 import { CinematicLightingRig, isSoftwareWebGL } from './StudioEnvironment';
 import { useClassicPbrTextures } from './pbrTextures';
-import { TABLETOP_THEMES, useThemeStore } from '../../../utils/theme';
+import { TABLETOP_THEMES, useEcoGraphics, useThemeStore } from '../../../utils/theme';
 import {
   CLASSIC_FOLLOW_BOUNDS,
   clampFollowDistance,
@@ -208,6 +208,7 @@ function CameraRig({
   activePlayer,
 }: CameraRigProps) {
   const { camera, gl } = useThree();
+  const isEco = useEcoGraphics();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const userInteractingRef = useRef(false);
   const animatingPresetRef = useRef(false);
@@ -321,8 +322,9 @@ function CameraRig({
     }
 
     const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      isEco ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (reduced) return;
 
     const alpha = 1 - Math.pow(1 - 0.055, dt * 60);
@@ -464,6 +466,7 @@ export function Board3DScene({
 }: Board3DSceneProps) {
   const game = room.game;
   const themeId = useThemeStore((s) => s.themeId);
+  const isEco = useEcoGraphics();
   const theme = TABLETOP_THEMES[themeId];
   const centerTex = useMemo(
     () => getCenterBoardTexture(theme.boardFelt, theme.boardTile),
@@ -504,9 +507,14 @@ export function Board3DScene({
 
   return (
     <Canvas
-      shadows
-      dpr={[1, 1.5]}
-      gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
+      shadows={!isEco}
+      dpr={[1, isEco ? 1 : 1.5]}
+      gl={{
+        antialias: !isEco,
+        powerPreference: isEco ? 'low-power' : 'default',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.08,
+      }}
       camera={{ position: [0, 11.2, 11.4], fov: 42, near: 0.1, far: 100 }}
       className="h-full w-full"
     >

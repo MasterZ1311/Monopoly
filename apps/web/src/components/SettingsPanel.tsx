@@ -16,8 +16,8 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
   const megaVariant: MegaVariant = settings.megaVariant ?? 'POLYGON_81';
   const isUltimate = isMega && megaVariant === 'ULTIMATE_120';
   const maxPlayerOptions = isMega
-    ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    : [2, 3, 4, 5, 6, 7, 8];
+    ? [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    : [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
   const handleVariantChange = (nextVariant: MegaVariant) => {
     if (!isHost) return;
@@ -78,16 +78,16 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
           >
             {isUltimate ? (
               <>
-                <option value={1500}>$1,500 (Tight Ultimate)</option>
-                <option value={2500}>$2,500 (Ultimate Default)</option>
-                <option value={5000}>$5,000 (Fast Ultimate)</option>
-                <option value={10000}>$10,000 (High Roller)</option>
+                <option value={1500}>₹1,500 (Tight Ultimate)</option>
+                <option value={2500}>₹2,500 (Ultimate Default)</option>
+                <option value={5000}>₹5,000 (Fast Ultimate)</option>
+                <option value={10000}>₹10,000 (High Roller)</option>
               </>
             ) : isMega ? (
               <>
-                <option value={5000}>$5,000 (Tight Mega)</option>
-                <option value={10000}>$10,000 (Mega Default)</option>
-                <option value={25000}>$25,000 (Billionaire)</option>
+                <option value={5000}>₹5,000 (Tight Mega)</option>
+                <option value={10000}>₹10,000 (Mega Default)</option>
+                <option value={25000}>₹25,000 (Crorepati)</option>
               </>
             ) : (
               <>
@@ -170,8 +170,8 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
             onChange={(e) => onUpdate({ luxuryTaxAmount: Number(e.target.value) as 75 | 100 })}
             className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-slate-100 disabled:opacity-60"
           >
-            <option value={75}>$75 (1x Base)</option>
-            <option value={100}>$100 (Official)</option>
+            <option value={75}>{isMega ? '₹75' : '$75'} (1x Base)</option>
+            <option value={100}>{isMega ? '₹100' : '$100'} (Official)</option>
           </select>
         </label>
 
@@ -185,8 +185,8 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
             }
             className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-slate-100 disabled:opacity-60"
           >
-            <option value="flat_200">Flat Tax ($200)</option>
-            <option value="choice_10_percent">Player Choice ($200 or 10% Net Worth)</option>
+            <option value="flat_200">Flat Tax ({isMega ? '₹200' : '$200'})</option>
+            <option value="choice_10_percent">Player Choice ({isMega ? '₹200' : '$200'} or 10% Net Worth)</option>
           </select>
         </label>
       </div>
@@ -203,8 +203,10 @@ export function SettingsPanel({ settings, isHost, onUpdate }: SettingsPanelProps
             [
               'doubleGoOnExactLanding',
               isMega && !isUltimate
-                ? 'Double GO ($1,000) on Exact Landing'
-                : 'Double GO ($400) on Exact Landing',
+                ? 'Double GO (₹1,000) on Exact Landing'
+                : isUltimate
+                  ? 'Double GO (₹400) on Exact Landing'
+                  : 'Double GO ($400) on Exact Landing',
               'Landing directly on GO pays 2x salary',
             ],
             [

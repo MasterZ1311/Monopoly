@@ -314,6 +314,7 @@ export type UltimateEngineEvent =
   | { type: 'MEGA_STOCK_BOUGHT'; playerId: PlayerId; colorGroup: UltimateColorGroup; price: number }
   | { type: 'MEGA_STOCK_DIVIDEND'; playerId: PlayerId; colorGroup: UltimateColorGroup; amount: number }
   | { type: 'MEGA_LAP_BONUS'; playerId: PlayerId; track: UltimateTrackId; amount: number }
+  | { type: 'CARD_DRAWN'; playerId: PlayerId; card: CardDefinition }
   | { type: 'PROPERTY_BOUGHT'; playerId: PlayerId; spaceIndex: SpaceIndex; price: number }
   | { type: 'RENT_PAID'; fromPlayerId: PlayerId; toPlayerId: PlayerId; spaceIndex: SpaceIndex; amount: number }
   | { type: 'TAX_PAID'; playerId: PlayerId; spaceIndex: SpaceIndex; amount: number }

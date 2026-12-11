@@ -4,6 +4,7 @@ import { ShareLinkBar } from '../components/ShareLinkBar';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { BotControls } from '../components/BotControls';
 import { TokenPicker } from '../components/TokenPicker';
+import { TokenIconBadge } from '../components/TokenIconBadge';
 import { ThemePicker } from '../components/ThemePicker';
 import { ColorModeToggle } from '../components/ColorModeToggle';
 import { TOKEN_META } from '../utils/tokens';
@@ -13,6 +14,7 @@ interface LobbyViewProps {
   youPlayerId: string | null;
   onCopyToast: (msg: string) => void;
   onSelectToken: (token: TokenId) => void;
+  onSelectColor: (colorHex: string) => void;
   onToggleReady: (ready: boolean) => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
   onAddBot: (difficulty: 'EASY' | 'BALANCED') => void;
@@ -30,6 +32,7 @@ export function LobbyView({
   youPlayerId,
   onCopyToast,
   onSelectToken,
+  onSelectColor,
   onToggleReady,
   onUpdateSettings,
   onAddBot,
@@ -182,12 +185,12 @@ export function LobbyView({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg shadow-inner border border-white/10"
-                          style={{ backgroundColor: `${player.colorHex}25`, borderColor: player.colorHex }}
-                        >
-                          {meta.emoji}
-                        </div>
+                        <TokenIconBadge
+                          token={player.token}
+                          colorHex={player.colorHex}
+                          size="md"
+                          title={`${player.name} (${meta.label})`}
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="truncate text-sm font-semibold text-white">
@@ -279,12 +282,17 @@ export function LobbyView({
             {you && (
               <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-5 space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Change Your Token
+                  Choose Your 3D Piece &amp; Colour
                 </h3>
                 <TokenPicker
                   selected={you.token}
                   takenTokens={takenTokens}
                   onSelect={onSelectToken}
+                  selectedColor={you.colorHex}
+                  takenColors={room.players
+                    .filter((p) => p.id !== you.id)
+                    .map((p) => p.colorHex)}
+                  onSelectColor={onSelectColor}
                 />
               </div>
             )}

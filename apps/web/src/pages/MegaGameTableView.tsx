@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import {
@@ -16,15 +16,11 @@ import {
   Home,
   KeyRound,
   Landmark,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   SkipForward,
   Sparkles,
   TrainFront,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {
   REACTION_EMOJIS,
@@ -51,6 +47,7 @@ import {
 } from '../utils/tokens';
 import { ThemePicker } from '../components/ThemePicker';
 import { ColorModeToggle } from '../components/ColorModeToggle';
+import { useFullscreen } from '../utils/useFullscreen';
 import {
   MegaBoard3DScene,
   type MegaCameraPreset,
@@ -58,6 +55,7 @@ import {
 import { MegaPlayersRail } from '../components/game/MegaPlayersRail';
 import { ActivityLogPanel } from '../components/game/ActivityLogPanel';
 import { MegaRightSidebar } from '../components/game/MegaRightSidebar';
+import { DashboardToolbarControls } from '../components/game/DashboardToolbarControls';
 import { MegaPropertyDrawer } from '../components/modals/MegaPropertyDrawer';
 import { AuctionModal } from '../components/modals/AuctionModal';
 import { TradeBuilderModal } from '../components/modals/TradeBuilderModal';
@@ -126,6 +124,9 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
   const [cameraPreset, setCameraPreset] = useState<MegaCameraPreset>('ISOMETRIC');
   const [focusBoard, setFocusBoard] = useState(false);
   const [mobileTab, setMobileTab] = useState<'players' | 'sidebar'>('sidebar');
+  const dashboardRef = useRef<HTMLDivElement>(null);
+  const { isFullscreen, isSupported: fullscreenSupported, toggleFullscreen } =
+    useFullscreen(dashboardRef);
 
   const ultGame = asUltimateGame(room.game);
   const polyGame = asMegaGame(room.game);
@@ -182,6 +183,10 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
         setCameraPreset('FOLLOW');
         return;
       }
+      if (e.key === 'F' && e.shiftKey) {
+        if (!hasBlockingModal) void toggleFullscreen();
+        return;
+      }
       if (e.key === 'f' || e.key === 'F') {
         if (!hasBlockingModal) setFocusBoard((v) => !v);
         return;
@@ -207,7 +212,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusBoard, hasBlockingModal, isMyTurn, activeGame, sendIntent]);
+  }, [focusBoard, hasBlockingModal, isMyTurn, activeGame, sendIntent, toggleFullscreen]);
 
   if (!activeGame) return null;
 
@@ -275,11 +280,18 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
 
   return (
     <div
-      className="min-h-dvh lg:h-dvh lg:overflow-hidden text-slate-100 flex flex-col transition-colors duration-300"
+      ref={dashboardRef}
+      className={`min-h-dvh lg:h-dvh lg:overflow-hidden text-slate-100 flex flex-col transition-colors duration-300 ${
+        isFullscreen ? 'w-screen h-dvh overflow-hidden' : ''
+      }`}
       style={{ backgroundColor: 'var(--ui-bg)' }}
     >
-      {/* Clean Unified Top Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950/85 px-3 sm:px-5 gap-2">
+      {/* Clean Unified Dashboard Top Bar */}
+      <header
+        className={`flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950/85 px-2.5 sm:px-4 gap-2 ${
+          isFullscreen ? 'h-10' : 'h-11'
+        }`}
+      >
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -381,46 +393,32 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
 
           <span className="hidden sm:inline rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300">
             {isUltimate ? 'Pot:' : 'Vault:'}{' '}
-            <strong className="text-amber-300">{formatMoney(potValue)}</strong>
+            <strong className="text-amber-300">{formatMoney(potValue, '₹')}</strong>
           </span>
 
           <ColorModeToggle />
           <ThemePicker />
 
-          <button
-            type="button"
-            onClick={() => setFocusBoard((v) => !v)}
-            aria-pressed={focusBoard}
-            title={focusBoard ? 'Show Sidebars (F)' : 'Focus Board (F)'}
-            className={`btn-tactile hidden lg:inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors duration-150 ${
-              focusBoard
-                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
-                : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            {focusBoard ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            <span>{focusBoard ? 'Exit Focus' : 'Focus'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleMute}
-            title={muted ? 'Unmute Sound' : 'Mute Sound'}
-            className="btn-tactile rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"
-          >
-            {muted ? (
-              <VolumeX className="h-4 w-4 text-slate-500" />
-            ) : (
-              <Volume2 className="h-4 w-4 text-emerald-400" />
-            )}
-          </button>
+          <DashboardToolbarControls
+            focusBoard={focusBoard}
+            onToggleFocus={() => setFocusBoard((v) => !v)}
+            isFullscreen={isFullscreen}
+            fullscreenSupported={fullscreenSupported}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            muted={muted}
+            onToggleMute={toggleMute}
+          />
         </div>
       </header>
 
-      {/* Main 3-Column Tabletop */}
+      {/* Main 3-Column Full-Screen Dashboard */}
       <main
-        className={`flex-1 min-h-0 flex flex-col lg:grid gap-3 p-2.5 sm:p-3 ${
-          focusBoard ? 'lg:grid-cols-1' : 'lg:grid-cols-[255px_1fr_320px]'
+        className={`flex-1 min-h-0 flex flex-col lg:grid ${
+          isFullscreen ? 'gap-2 p-1.5 sm:p-2' : 'gap-2.5 p-2 sm:p-2.5'
+        } ${
+          focusBoard
+            ? 'lg:grid-cols-1'
+            : 'lg:grid-cols-[235px_1fr_296px] 2xl:grid-cols-[255px_1fr_320px]'
         }`}
       >
         {/* Left: Players Rail (Top) + Live Activity Log (Lower-Left) */}
@@ -546,7 +544,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                             className="btn-tactile inline-flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-40"
                           >
                             <Landmark className="h-3.5 w-3.5" />
-                            Pay {formatMoney(jailBail)}
+                            Pay {formatMoney(jailBail, '₹')}
                           </button>
                           {you.getOutOfJailChance && (
                             <button
@@ -703,7 +701,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                           }
                           className="btn-tactile rounded-xl bg-emerald-500 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                         >
-                          Collect +$100
+                          Collect +₹100
                         </button>
                         <button
                           type="button"
@@ -735,7 +733,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                           }
                           className="btn-tactile rounded-xl bg-rose-500 py-2 text-xs font-extrabold text-white hover:bg-rose-400"
                         >
-                          Pay $200 Flat
+                          Pay ₹200 Flat
                         </button>
                         <button
                           type="button"
@@ -744,7 +742,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                           }
                           className="btn-tactile rounded-xl border border-rose-500/50 bg-rose-500/20 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/30"
                         >
-                          Pay 10% (~{formatMoney(tenPercentEstimate)})
+                          Pay 10% (~{formatMoney(tenPercentEstimate, '₹')})
                         </button>
                       </div>
                     </div>
@@ -774,14 +772,14 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                         <div className="text-sm font-extrabold text-white">{landedSpace.name}</div>
                         {'price' in landedSpace && (
                           <div className="text-xs font-bold text-emerald-400 mt-0.5">
-                            Price: {formatMoney(landedSpace.price)}
+                            Price: {formatMoney(landedSpace.price, '₹')}
                           </div>
                         )}
                         {(landedSpace.type === 'CITY' || landedSpace.type === 'STREET') && (
                           <div className="mt-1 text-[10px] text-slate-400">
-                            Rent {formatMoney(landedSpace.rents[0])} · 1H{' '}
-                            {formatMoney(landedSpace.rents[1])} · Hotel{' '}
-                            {formatMoney(landedSpace.rents[5])}
+                            Rent {formatMoney(landedSpace.rents[0], '₹')} · 1H{' '}
+                            {formatMoney(landedSpace.rents[1], '₹')} · Hotel{' '}
+                            {formatMoney(landedSpace.rents[5], '₹')}
                           </div>
                         )}
                       </div>
@@ -796,7 +794,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
                           onClick={() => void sendIntent('game:buy_property')}
                           className="btn-tactile rounded-xl bg-emerald-500 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
                         >
-                          Buy {'price' in landedSpace ? formatMoney(landedSpace.price) : ''}
+                          Buy {'price' in landedSpace ? formatMoney(landedSpace.price, '₹') : ''}
                         </button>
                         <button
                           type="button"
@@ -1018,6 +1016,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
             debt={activeGame.debt}
             players={megaPlayers}
             youPlayerId={youPlayerId}
+            currencySymbol="₹"
             onPayDebt={() => sendIntent('debt:pay')}
             onDeclareBankruptcy={() => sendIntent('debt:declare_bankruptcy')}
             onOpenProperties={() => setPropertyDrawerOpen(true)}
@@ -1048,6 +1047,7 @@ export function MegaGameTableView({ room }: MegaGameTableViewProps) {
               }
             }
             players={megaPlayers}
+            currencySymbol="₹"
             isHost={isHost}
             onRematch={() => void sendLobbyIntent('game:rematch', {})}
           />

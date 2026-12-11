@@ -1,6 +1,7 @@
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { useEcoGraphics } from '../../../utils/theme';
 
 class GlbErrorBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },
@@ -89,6 +90,14 @@ export interface GlbModelProps extends GlbModelInnerProps {
  * automatic per-instance AccentEnamel tinting and Suspense + ErrorBoundary fallbacks.
  */
 export function GlbModel({ fallback = null, ...props }: GlbModelProps) {
+  const isEco = useEcoGraphics();
+
+  // In Eco Mode on lightweight laptops, render the procedural fallback directly
+  // instead of downloading, parsing, and cloning multi-part GLB meshes.
+  if (isEco && fallback !== null) {
+    return <>{fallback}</>;
+  }
+
   return (
     <GlbErrorBoundary fallback={fallback}>
       <Suspense fallback={fallback}>

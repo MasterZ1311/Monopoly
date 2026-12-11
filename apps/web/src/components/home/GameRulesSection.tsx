@@ -86,7 +86,7 @@ export function GameRulesSection({ activeMode = 'CLASSIC' }: GameRulesSectionPro
               Setup &amp; Turn Flow
             </div>
             <p className="leading-relaxed text-slate-400">
-              2–8 players start on <strong>GO</strong> with <strong>$1,500</strong> (configurable in lobby).
+              2–12 players start on <strong>GO</strong> with <strong>$1,500</strong> (configurable in lobby).
               Roll 2d6 to move clockwise; passing or landing on GO pays <strong>$200</strong> (or $400 with Double GO).
             </p>
           </SpotlightCard>
@@ -156,9 +156,9 @@ export function GameRulesSection({ activeMode = 'CLASSIC' }: GameRulesSectionPro
           className="mt-5 space-y-3.5 text-xs text-slate-300"
         >
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-100 leading-relaxed">
-            <strong>Mega Monopoly</strong> expands the game to <strong>up to 12 players</strong> on an{' '}
-            <strong>81-space Concentric Outer Heptagon + Inner Pentagon</strong> board featuring{' '}
-            <strong>43 modern global cities</strong>, a <strong>$10,000</strong> economy, and <strong>3 dice</strong> rolled every turn.
+            <strong>Mega Monopoly</strong> expands the game to <strong>up to 16 players</strong> across{' '}
+            <strong>81-space Dual-Polygon</strong> &amp; <strong>120-space 3-Track Ultimate</strong> Indian boards featuring{' '}
+            <strong>Indian cities &amp; landmarks</strong>, Rupees (<strong>₹</strong>), and <strong>3 dice</strong> rolled every turn.
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

@@ -18,9 +18,9 @@ export interface UltimateSpaceTransform {
   isCorner: boolean;
 }
 
-export const ULTIMATE_OUTER_RADIUS = 11.8;
-export const ULTIMATE_MIDDLE_RADIUS = 8.0;
-export const ULTIMATE_INNER_RADIUS = 4.4;
+export const ULTIMATE_OUTER_RADIUS = 14.8;
+export const ULTIMATE_MIDDLE_RADIUS = 10.1;
+export const ULTIMATE_INNER_RADIUS = 5.65;
 
 export const ULTIMATE_OUTER_Y = 0.14;
 export const ULTIMATE_MIDDLE_Y = 0.18;
@@ -94,7 +94,7 @@ function buildSquareLoopTransforms(
     const stepOnEdge = idx - side.startIndex; // 1..edgeCount
     const t = (stepOnEdge - 0.5) / edgeCount;
     const totalEdgeSpan = edgeSpanHalf * 2;
-    const tileWidth = Math.min(cornerSize * 0.92, (totalEdgeSpan / edgeCount) * 0.91);
+    const tileWidth = Math.min(cornerSize * 0.94, (totalEdgeSpan / edgeCount) * 0.95);
 
     out.push({
       index: idx,
@@ -115,8 +115,8 @@ const OUTER_TRANSFORMS = buildSquareLoopTransforms(
   'OUTER',
   ULTIMATE_OUTER_RADIUS,
   ULTIMATE_OUTER_Y,
-  1.65,
-  1.65,
+  2.15,
+  2.05,
   [0, 14, 29, 43],
   58,
   0,
@@ -126,8 +126,8 @@ const MIDDLE_TRANSFORMS = buildSquareLoopTransforms(
   'MIDDLE',
   ULTIMATE_MIDDLE_RADIUS,
   ULTIMATE_MIDDLE_Y,
-  1.38,
-  1.38,
+  1.85,
+  1.82,
   [58, 68, 78, 88],
   40,
   58,
@@ -137,8 +137,8 @@ const INNER_TRANSFORMS = buildSquareLoopTransforms(
   'INNER',
   ULTIMATE_INNER_RADIUS,
   ULTIMATE_INNER_Y,
-  1.22,
-  1.22,
+  1.62,
+  1.62,
   [98, 104, 109, 115],
   22,
   98,
@@ -208,11 +208,12 @@ export function getUltimateTokenWorldPosition(
   if (totalAtSpace <= 1) {
     return [t.x, y, t.z];
   }
-  const cols = totalAtSpace <= 4 ? 2 : 3;
+  const cols = totalAtSpace <= 4 ? 2 : totalAtSpace <= 9 ? 3 : 4;
   const rows = Math.ceil(totalAtSpace / cols);
   const col = slotIndex % cols;
   const row = Math.floor(slotIndex / cols);
-  const ox = (col - (cols - 1) / 2) * 0.25;
-  const oz = (row - (rows - 1) / 2) * 0.25;
+  const spread = totalAtSpace > 9 ? 0.24 : 0.3;
+  const ox = (col - (cols - 1) / 2) * spread;
+  const oz = (row - (rows - 1) / 2) * spread;
   return [t.x + ox, y, t.z + oz];
 }

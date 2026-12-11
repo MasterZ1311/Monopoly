@@ -12,8 +12,8 @@ export interface MegaSpaceTransform {
   isCorner: boolean;
 }
 
-export const MEGA_OUTER_RADIUS = 11.2;
-export const MEGA_INNER_RADIUS = 5.6;
+export const MEGA_OUTER_RADIUS = 13.6;
+export const MEGA_INNER_RADIUS = 7.0;
 export const MEGA_OUTER_Y = 0.14;
 export const MEGA_INNER_Y = 0.30; // BOARD_TOP_Y + 0.16
 
@@ -43,8 +43,8 @@ export function getMegaSpaceTransform(index: SpaceIndex): MegaSpaceTransform {
         x: x0,
         y: MEGA_OUTER_Y,
         z: z0,
-        width: 1.25,
-        depth: 1.35,
+        width: 1.62,
+        depth: 1.78,
         rotY,
         isCorner: true,
       };
@@ -57,8 +57,8 @@ export function getMegaSpaceTransform(index: SpaceIndex): MegaSpaceTransform {
       x: x0 + dx * t,
       y: MEGA_OUTER_Y,
       z: z0 + dz * t,
-      width: 0.96,
-      depth: 1.35,
+      width: 1.24,
+      depth: 1.78,
       rotY,
       isCorner: false,
     };
@@ -83,8 +83,8 @@ export function getMegaSpaceTransform(index: SpaceIndex): MegaSpaceTransform {
       x: x0,
       y: MEGA_INNER_Y,
       z: z0,
-      width: 1.12,
-      depth: 1.18,
+      width: 1.56,
+      depth: 1.58,
       rotY,
       isCorner: true,
     };
@@ -97,8 +97,8 @@ export function getMegaSpaceTransform(index: SpaceIndex): MegaSpaceTransform {
     x: x0 + dx * t,
     y: MEGA_INNER_Y,
     z: z0 + dz * t,
-    width: 0.92,
-    depth: 1.18,
+    width: 1.34,
+    depth: 1.58,
     rotY,
     isCorner: false,
   };
@@ -119,11 +119,12 @@ export function getMegaTokenWorldPosition(
   if (totalAtSpace <= 1) {
     return [t.x, y, t.z];
   }
-  const cols = totalAtSpace <= 4 ? 2 : 3;
+  const cols = totalAtSpace <= 4 ? 2 : totalAtSpace <= 9 ? 3 : 4;
   const rows = Math.ceil(totalAtSpace / cols);
   const col = slotIndex % cols;
   const row = Math.floor(slotIndex / cols);
-  const ox = (col - (cols - 1) / 2) * 0.28;
-  const oz = (row - (rows - 1) / 2) * 0.28;
+  const spread = totalAtSpace > 9 ? 0.25 : 0.31;
+  const ox = (col - (cols - 1) / 2) * spread;
+  const oz = (row - (rows - 1) / 2) * spread;
   return [t.x + ox, y, t.z + oz];
 }

@@ -527,7 +527,7 @@ function resolveMegaSpace(
       player.cash += pot;
       game.megaVaultPot = 1000;
       events.push({ type: 'MEGA_VAULT_WON', playerId: player.id, amount: pot });
-      appendMegaLog(game, now, 'CARD', `${player.name} won $${pot} from the Mega Vault`, player.id);
+      appendMegaLog(game, now, 'CARD', `${player.name} won ₹${pot} from the Mega Vault`, player.id);
       game.phase = 'TURN_END_READY';
       return;
     }
@@ -556,7 +556,7 @@ function resolveMegaSpace(
       const amount = game.activeMarketEvent?.event.id === 'TAX_HOLIDAY' ? 0 : baseTax;
       if (chargeMegaPlayer(game, player, 'BANK', amount, space.name, settings, events)) {
         events.push({ type: 'TAX_PAID', playerId: player.id, spaceIndex, amount });
-        appendMegaLog(game, now, 'SYSTEM', `${player.name} paid $${amount} for ${space.name}`, player.id);
+        appendMegaLog(game, now, 'SYSTEM', `${player.name} paid ₹${amount} for ${space.name}`, player.id);
         game.phase = 'TURN_END_READY';
       }
       return;
@@ -579,15 +579,17 @@ function resolveMegaSpace(
         game.phase = 'TURN_END_READY';
         return;
       }
-      const card = CARD_BY_ID[cardId];
-      if (!card) {
+      const rawCard = CARD_BY_ID[cardId];
+      if (!rawCard) {
         game.phase = 'TURN_END_READY';
         return;
       }
+      const card = { ...rawCard, text: rawCard.text.replace(/\$/g, '₹') };
       if (card.effect.kind !== 'GET_OUT_OF_JAIL_FREE') {
         deck.push(cardId);
       }
       game.lastDrawnCard = card;
+      events.push({ type: 'CARD_DRAWN', playerId: player.id, card });
       appendMegaLog(
         game,
         now,
@@ -715,7 +717,7 @@ function resolveMegaSpace(
             spaceIndex,
             amount: rent,
           });
-          appendMegaLog(game, now, 'RENT', `${player.name} paid $${rent} rent to ${owner.name} on ${space.name}`, player.id);
+          appendMegaLog(game, now, 'RENT', `${player.name} paid ₹${rent} rent to ${owner.name} on ${space.name}`, player.id);
           game.phase = 'TURN_END_READY';
         }
       } else {
@@ -826,7 +828,7 @@ export function applyMegaAction(
         // 3rd failed roll -> forced pay $250
         player.inJail = false;
         player.jailTurns = 0;
-        if (!chargeMegaPlayer(game, player, 'BANK', MEGA_JAIL_BAIL, 'Forced Jail bail ($250)', settings, events)) {
+        if (!chargeMegaPlayer(game, player, 'BANK', MEGA_JAIL_BAIL, 'Forced Jail bail (₹250)', settings, events)) {
           events.push({
             type: 'MEGA_DICE_ROLLED',
             playerId,
@@ -1045,7 +1047,7 @@ export function applyMegaAction(
       prop.ownerId = playerId;
       game.phase = 'TURN_END_READY';
       events.push({ type: 'PROPERTY_BOUGHT', playerId, spaceIndex: space.index, price: space.price });
-      appendMegaLog(game, now, 'BUY', `${player.name} bought ${space.name} for $${space.price}`, playerId);
+      appendMegaLog(game, now, 'BUY', `${player.name} bought ${space.name} for ₹${space.price}`, playerId);
       checkMegaWinConditions(game, players, events);
       return { ok: true, game, players, events };
     }
@@ -1268,7 +1270,7 @@ export function applyMegaAction(
       const prop = game.properties[action.spaceIndex];
       if (!prop || prop.ownerId !== playerId) return fail('RULE_VIOLATION', 'Not your Transit Hub');
       if (prop.hasDepot) return fail('RULE_VIOLATION', 'Transit Hub already has a Depot');
-      if (player.cash < 500) return fail('INSUFFICIENT_FUNDS', 'Need $500 to build a Depot');
+      if (player.cash < 500) return fail('INSUFFICIENT_FUNDS', 'Need ₹500 to build a Depot');
       if (!settings.unlimitedBuildings && game.bankDepots < 1) {
         return fail('RULE_VIOLATION', 'No Transit Depots remaining');
       }
@@ -1476,7 +1478,7 @@ export function applyMegaAction(
       if (game.phase !== 'PRE_ROLL') return fail('INVALID_PHASE', 'Only in PRE_ROLL');
       const player = getMegaPlayer(players, playerId)!;
       if (!player.inJail) return fail('RULE_VIOLATION', 'Not in Jail');
-      if (player.cash < MEGA_JAIL_BAIL) return fail('INSUFFICIENT_FUNDS', 'Need $250 for Mega Jail bail');
+      if (player.cash < MEGA_JAIL_BAIL) return fail('INSUFFICIENT_FUNDS', 'Need ₹250 for Mega Jail bail');
       player.cash -= MEGA_JAIL_BAIL;
       if (settings.freeParkingPot) {
         game.megaVaultPot += MEGA_JAIL_BAIL;
@@ -1484,7 +1486,7 @@ export function applyMegaAction(
       player.inJail = false;
       player.jailTurns = 0;
       events.push({ type: 'JAIL_EXITED', playerId, method: 'PAY_FINE' });
-      appendMegaLog(game, now, 'JAIL', `${player.name} paid $${MEGA_JAIL_BAIL} Jail bail`, playerId);
+      appendMegaLog(game, now, 'JAIL', `${player.name} paid ₹${MEGA_JAIL_BAIL} Jail bail`, playerId);
       return { ok: true, game, players, events };
     }
 

@@ -36,8 +36,8 @@ export const MEGA_ACTION_CARDS: readonly MegaActionCardDef[] = [
 export const MEGA_MARKET_EVENTS: readonly MegaMarketEventDef[] = [
   {
     id: 'RENT_BOOM',
-    name: 'Global Rent Boom',
-    description: 'All city and transit rents are increased by 25% for 4 rounds.',
+    name: 'Metro Rent Boom',
+    description: 'All city and railway rents are increased by 25% for 4 rounds.',
     durationRounds: 4,
   },
   {
@@ -48,20 +48,20 @@ export const MEGA_MARKET_EVENTS: readonly MegaMarketEventDef[] = [
   },
   {
     id: 'TAX_HOLIDAY',
-    name: 'Global Tax Holiday',
-    description: 'All Tax spaces are $0 for 4 rounds.',
+    name: 'GST Tax Holiday',
+    description: 'All Tax spaces are ₹0 for 4 rounds.',
     durationRounds: 4,
   },
   {
     id: 'PENTAGON_SURGE',
     name: 'Pentagon VIP Surge',
-    description: 'Inner Pentagon lap bonus at VIP Hub Alpha increases to $2,000 for 4 rounds.',
+    description: 'Inner Pentagon lap bonus at VIP Hub Alpha increases to ₹2,000 for 4 rounds.',
     durationRounds: 4,
   },
   {
     id: 'VAULT_DIVIDEND',
     name: 'Mega Vault Dividend',
-    description: 'Every active player immediately receives $300 from the World Bank.',
+    description: 'Every active player immediately receives ₹300 from the Reserve Bank.',
     durationRounds: 1,
   },
 ] as const;

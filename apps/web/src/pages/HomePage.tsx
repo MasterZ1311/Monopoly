@@ -9,7 +9,7 @@ import {
   useTransform,
 } from 'framer-motion';
 import { ArrowRight, Dices, Globe, Lock, PlusCircle, RefreshCw, RotateCcw, Sparkles, Users } from 'lucide-react';
-import { MEGA_MODE_OPTIONS, type GameMode, type MegaVariant, type PublicRoomSummary, type RoomSettings, type TokenId } from '@monopoly/shared';
+import { MEGA_MODE_OPTIONS, PLAYER_COLORS, type GameMode, type MegaVariant, type PublicRoomSummary, type RoomSettings, type TokenId } from '@monopoly/shared';
 import { TokenPicker } from '../components/TokenPicker';
 import { ColorModeToggle } from '../components/ColorModeToggle';
 import { InstallAppButton } from '../components/InstallAppButton';
@@ -31,6 +31,7 @@ export function HomePage() {
   const [tab, setTab] = useState<'create' | 'join' | 'public'>('create');
   const [nickname, setNickname] = useState(() => loadLastNickname() || 'Player 1');
   const [token, setToken] = useState<TokenId>('TOP_HAT');
+  const [colorHex, setColorHex] = useState<string>(PLAYER_COLORS[0]);
   const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
   const [megaVariant, setMegaVariant] = useState<MegaVariant>('POLYGON_81');
   const [preset, setPreset] = useState<RulePreset>('OFFICIAL');
@@ -116,7 +117,7 @@ export function HomePage() {
         ? {
             mode: 'MEGA',
             megaVariant,
-            maxPlayers: 12,
+            maxPlayers: 16,
             isPrivate: !isPublicRoom,
             startingCash:
               megaVariant === 'ULTIMATE_120'
@@ -150,6 +151,7 @@ export function HomePage() {
         body: JSON.stringify({
           hostName: trimmed,
           token,
+          colorHex,
           ...(roomPassword.trim() ? { password: roomPassword.trim() } : {}),
           settings,
         }),
@@ -370,9 +372,14 @@ export function HomePage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Choose Your Token
+                  Choose Your 3D Piece &amp; Colour
                 </label>
-                <TokenPicker selected={token} onSelect={setToken} />
+                <TokenPicker
+                  selected={token}
+                  onSelect={setToken}
+                  selectedColor={colorHex}
+                  onSelectColor={setColorHex}
+                />
               </div>
 
               <div>
@@ -398,7 +405,7 @@ export function HomePage() {
                       />
                     </div>
                     <div className="px-1 font-semibold">Classic Monopoly</div>
-                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">8P · Square · 2 Dice</div>
+                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">Up to 12P · Square · 2 Dice</div>
                   </button>
                   <button
                     type="button"
@@ -421,7 +428,7 @@ export function HomePage() {
                       <Sparkles className="h-3 w-3" />
                       Mega Monopoly
                     </div>
-                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">12P · 2 Maps (81 / 120) · 3 Dice</div>
+                    <div className="px-1 text-[11px] text-slate-400 mt-0.5">Up to 16P · Indian Maps (81 / 120) · ₹ · 3 Dice</div>
                   </button>
                 </div>
               </div>

@@ -68,6 +68,7 @@ export function SpaceHoverCard({
   if (spaceIndex === null) return null;
 
   const isMega = mode === 'MEGA';
+  const cur = isMega ? '₹' : '$';
   const isUltimate = isMega && megaVariant === 'ULTIMATE_120';
   const space = isUltimate
     ? ULTIMATE_BOARD_SPACES[spaceIndex]
@@ -136,7 +137,7 @@ export function SpaceHoverCard({
         {'price' in space && (
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <span className="font-bold text-emerald-400">
-              Price: {formatMoney(space.price)}
+              Price: {formatMoney(space.price, cur)}
             </span>
             {owner ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white border border-slate-700">
@@ -156,7 +157,7 @@ export function SpaceHoverCard({
           <div className="flex flex-wrap gap-1.5">
             {mortgaged && (
               <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
-                MORTGAGED ($0 Rent)
+                MORTGAGED ({cur}0 Rent)
               </span>
             )}
             {houses > 0 && houses <= 4 && (
@@ -214,24 +215,24 @@ export function SpaceHoverCard({
             <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-slate-300">
               <span>Base / Monopoly</span>
               <span className="text-right font-mono font-bold">
-                {formatMoney(space.rents[0])} / {formatMoney(space.rents[0] * 2)}
+                {formatMoney(space.rents[0], cur)} / {formatMoney(space.rents[0] * 2, cur)}
               </span>
               <span>1H / 2H</span>
               <span className="text-right font-mono font-bold">
-                {formatMoney(space.rents[1])} / {formatMoney(space.rents[2])}
+                {formatMoney(space.rents[1], cur)} / {formatMoney(space.rents[2], cur)}
               </span>
               <span>3H / 4H</span>
               <span className="text-right font-mono font-bold">
-                {formatMoney(space.rents[3])} / {formatMoney(space.rents[4])}
+                {formatMoney(space.rents[3], cur)} / {formatMoney(space.rents[4], cur)}
               </span>
               <span className="text-rose-300 font-semibold">Hotel</span>
-              <span className="text-right font-mono font-bold text-rose-300">{formatMoney(space.rents[5])}</span>
+              <span className="text-right font-mono font-bold text-rose-300">{formatMoney(space.rents[5], cur)}</span>
               <span className="text-sky-300 font-semibold">Skyscraper</span>
-              <span className="text-right font-mono font-bold text-sky-300">{formatMoney(space.rents[6])}</span>
+              <span className="text-right font-mono font-bold text-sky-300">{formatMoney(space.rents[6], cur)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
-              <span>Build: {formatMoney(space.houseCost)}</span>
-              <span>Mortgage: {formatMoney(space.mortgageValue)}</span>
+              <span>Build: {formatMoney(space.houseCost, cur)}</span>
+              <span>Mortgage: {formatMoney(space.mortgageValue, cur)}</span>
             </div>
           </div>
         )}
@@ -243,21 +244,21 @@ export function SpaceHoverCard({
               <span>Rent (by # owned)</span>
             </div>
             <div className="font-mono font-bold text-white">
-              {space.rents.map((r) => formatMoney(r)).join(' · ')}
+              {space.rents.map((r) => formatMoney(r, cur)).join(' · ')}
             </div>
             {space.type === 'TRANSIT_HUB' && (
               <div className="text-[10px] text-sky-300">
-                Radial Bridge to Inner Pentagon · Depot ($500) = 2× Rent
+                Radial Bridge to Inner Pentagon · Depot ({cur}500) = 2× Rent
               </div>
             )}
             {space.type === 'RAILROAD' && isUltimate && (
               <div className="text-[10px] text-sky-300">
-                Cross-Track Transit Station (switch on Even rolls!) · Depot = 2× Rent
+                Cross-Track Railway Station (switch on Even rolls!) · Depot = 2× Rent
               </div>
             )}
             {space.type === 'CAB_COMPANY' && (
               <div className="text-[10px] text-amber-300">
-                Cab Company · +$30 ride bonuses & escalating monopoly rent
+                Indian Cab Co. · +{cur}30 ride bonuses & escalating monopoly rent
               </div>
             )}
           </div>
@@ -277,7 +278,7 @@ export function SpaceHoverCard({
         {/* Tax */}
         {space.type === 'TAX' && (
           <p className="text-rose-300 font-semibold">
-            Pay {formatMoney(space.amount)}{' '}
+            Pay {formatMoney(space.amount, cur)}{' '}
             {isUltimate
               ? 'into Free Parking Pot.'
               : isMega
@@ -289,42 +290,42 @@ export function SpaceHoverCard({
         {/* Special / Corner descriptions */}
         {space.type === 'CORNER_GO' && (
           <p className="text-emerald-300">
-            Collect {isUltimate ? '$200 ($400 exact landing)' : isMega ? '$500 ($1,000 exact landing)' : '$200'} salary when passing or landing.
+            Collect {isUltimate ? '₹200 (₹400 exact landing)' : isMega ? '₹500 (₹1,000 exact landing)' : '$200'} salary when passing or landing.
           </p>
         )}
         {space.type === 'CORNER_PAY_DAY' && (
           <p className="text-emerald-300">
-            Outer Track Pay Day: Pass on Odd = +$300, Even = +$400, Land exact = +$400!
+            Outer Track Pay Day: Pass on Odd = +₹300, Even = +₹400, Land exact = +₹400!
           </p>
         )}
         {space.type === 'CORNER_BONUS' && (
           <p className="text-emerald-300">
-            Inner Track Bonus: Pass = +$250, Land exact = +$300!
+            Inner Track Bonus: Pass = +₹250, Land exact = +₹300!
           </p>
         )}
         {space.type === 'CORNER_SUBWAY' && (
           <p className="text-sky-300">
-            Subway Hub: On your next turn, warp to ANY space on the 120-space board!
+            Metro Hub: On your next turn, warp to ANY space on the 120-space board!
           </p>
         )}
         {space.type === 'CORNER_STOCK_EXCHANGE' && (
           <p className="text-amber-300">
-            Stock Exchange: Collect $200 dividend payout!
+            Dalal Street Exchange: Collect ₹200 dividend payout!
           </p>
         )}
         {space.type === 'CORNER_SQUEEZE_PLAY' && (
           <p className="text-rose-300">
-            Squeeze Play: Roll 2 dice — collect $50 (5-9), $100 (3,4,10,11), or $200 (2,12) from EVERY player!
+            Squeeze Play: Roll 2 dice — collect ₹50 (5-9), ₹100 (3,4,10,11), or ₹200 (2,12) from EVERY player!
           </p>
         )}
         {space.type === 'CORNER_ROLL_THREE' && (
           <p className="text-indigo-300">
-            Roll Three: Draw a 3-number ticket and earn +$50 / +$200 / +$1,000 when dice match!
+            Roll Three: Draw a 3-number ticket and earn +₹50 / +₹200 / +₹1,000 when dice match!
           </p>
         )}
         {space.type === 'HOLLAND_TUNNEL' && (
           <p className="text-cyan-300">
-            Holland Tunnel: Instant warp directly between Outer Track (#14) and Inner Track (#115)!
+            Atal Tunnel: Instant warp directly between Outer Track (#14) and Inner Track (#115)!
           </p>
         )}
         {space.type === 'REVERSE_DIRECTION' && (
@@ -334,12 +335,12 @@ export function SpaceHoverCard({
         )}
         {space.type === 'BUS_TICKET' && (
           <p className="text-sky-300">
-            Draw a Bus Ticket (spend before rolling to travel 1-6 steps or jump to any Transit Station).
+            Draw a Bus Ticket (spend before rolling to travel 1-6 steps or jump to any Railway Station).
           </p>
         )}
         {space.type === 'BIRTHDAY_GIFT' && (
           <p className="text-pink-300">
-            Happy Birthday! Choose between +$100 Cash or +1 Bus Ticket.
+            Happy Birthday! Choose between +₹100 Cash or +1 Bus Ticket.
           </p>
         )}
         {space.type === 'AUCTION_SPACE' && (
@@ -349,24 +350,24 @@ export function SpaceHoverCard({
         )}
         {space.type === 'TAX_REFUND' && (
           <p className="text-emerald-300">
-            Tax Refund: Collect 50% of the Free Parking Pot ({formatMoney(Math.floor(freeParkingPot / 2))})!
+            Tax Refund: Collect 50% of the Free Parking Pot ({formatMoney(Math.floor(freeParkingPot / 2), cur)})!
           </p>
         )}
         {space.type === 'CORNER_JAIL' && (
           <p className="text-amber-300">
-            Just Visiting is safe. In Jail: pay {isUltimate ? '$50' : isMega ? '$250' : '$50'} or roll doubles.
+            Just Visiting is safe. In Jail: pay {isUltimate ? '₹50' : isMega ? '₹250' : '$50'} or roll doubles.
           </p>
         )}
         {space.type === 'CORNER_FREE_PARKING' && (
           <p className="text-slate-300">
             {freeParkingPot > 0
-              ? `Free Parking Pot: ${formatMoney(freeParkingPot)}`
+              ? `Free Parking Pot: ${formatMoney(freeParkingPot, cur)}`
               : 'Safe resting space.'}
           </p>
         )}
         {space.type === 'CORNER_VAULT' && (
           <p className="text-amber-300 font-semibold">
-            Collect the Central Mega Vault Jackpot ({formatMoney(megaVaultPot)})!
+            Collect the Central Mega Vault Jackpot ({formatMoney(megaVaultPot, cur)})!
           </p>
         )}
         {space.type === 'CORNER_GO_TO_JAIL' && (
@@ -377,17 +378,17 @@ export function SpaceHoverCard({
         {space.type === 'ACTION_CARD' && <p className="text-violet-300">Draw a secret Action Card (max 3 in hand).</p>}
         {space.type === 'INNER_HUB' && (
           <p className="text-amber-300">
-            VIP Pentagon Transit Hub. {space.index === 56 ? 'Passing awards +$1,000 VIP Lap Bonus!' : 'Bridge back to Outer Heptagon.'}
+            VIP Pentagon Transit Hub. {space.index === 56 ? 'Passing awards +₹1,000 VIP Lap Bonus!' : 'Bridge back to Outer Heptagon.'}
           </p>
         )}
         {space.type === 'CORNER_EXCHANGE' && (
-          <p className="text-emerald-300">Global Stock Exchange: +$200 dividend or discounted share.</p>
+          <p className="text-emerald-300">Dalal Street Exchange: +₹200 dividend bonus.</p>
         )}
         {space.type === 'CORNER_RESERVE' && (
-          <p className="text-emerald-300">World Bank Reserve: Collect +$300 stimulus.</p>
+          <p className="text-emerald-300">Reserve Bank Vault: Collect +₹300 stimulus.</p>
         )}
         {space.type === 'CORNER_CHANCE' && (
-          <p className="text-orange-300">Mega Chance Pavilion: +$200 travel stipend + Chance card.</p>
+          <p className="text-orange-300">Mega Chance Pavilion: +₹200 travel stipend + Chance card.</p>
         )}
       </div>
     </div>

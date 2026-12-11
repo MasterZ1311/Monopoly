@@ -3,6 +3,10 @@ import { MEGA_VARIANTS, TOKEN_IDS } from '../types/common.js';
 
 export const TokenIdSchema = z.enum(TOKEN_IDS);
 export const MegaVariantSchema = z.enum(MEGA_VARIANTS);
+export const HexColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid hex color');
 
 export const SpaceIndexSchema = z.number().int().min(0).max(39);
 export const AnyBoardSpaceIndexSchema = z.number().int().min(0).max(119);
@@ -16,7 +20,7 @@ export const RoomCodeSchema = z
 const RoomSettingsBaseSchema = z.object({
   mode: z.enum(['CLASSIC', 'MEGA']),
   megaVariant: MegaVariantSchema,
-  maxPlayers: z.number().int().min(2).max(12),
+  maxPlayers: z.number().int().min(2).max(16),
   isPrivate: z.boolean(),
   startingCash: z.number().int().min(500).max(50000),
   auctionsEnabled: z.boolean(),
@@ -47,6 +51,7 @@ export const PartialRoomSettingsSchema = RoomSettingsBaseSchema.partial();
 export const CreateRoomBodySchema = z.object({
   hostName: z.string().trim().min(1).max(24),
   token: TokenIdSchema,
+  colorHex: HexColorSchema.optional(),
   password: z.string().min(1).max(64).optional(),
   settings: PartialRoomSettingsSchema.optional(),
 });
@@ -55,6 +60,7 @@ export const RoomJoinPayloadSchema = z.object({
   code: RoomCodeSchema,
   name: z.string().trim().min(1).max(24),
   token: TokenIdSchema,
+  colorHex: HexColorSchema.optional(),
   password: z.string().min(1).max(64).optional(),
 });
 
@@ -74,6 +80,11 @@ export const LobbyUpdateSettingsPayloadSchema = z.object({
 
 export const LobbySelectTokenPayloadSchema = z.object({
   token: TokenIdSchema,
+  colorHex: HexColorSchema.optional(),
+});
+
+export const LobbySelectColorPayloadSchema = z.object({
+  colorHex: HexColorSchema,
 });
 
 export const LobbyToggleReadyPayloadSchema = z.object({

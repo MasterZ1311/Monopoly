@@ -6,7 +6,7 @@ import type { Player, TokenId } from '@monopoly/shared';
 import { BOARD_TOP_Y } from './boardGeometry';
 import { GlbModel } from './GlbModel';
 
-export const TOKEN_GLB_URLS: Record<TokenId, string> = {
+export const TOKEN_GLB_URLS: Partial<Record<TokenId, string>> = {
   TOP_HAT: '/assets/models/token-top-hat.glb',
   RACECAR: '/assets/models/token-racecar.glb',
   BATTLESHIP: '/assets/models/token-battleship.glb',
@@ -28,10 +28,11 @@ interface Token3DProps {
   baseY?: number;
   scaleFactor?: number;
   hopDurationSec?: number;
+  currencySymbol?: string;
   isCurrentTurn: boolean;
 }
 
-function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string }) {
+export function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string }) {
   const metalColor = '#E2E8F0';
   const accentMat = (
     <meshStandardMaterial color={colorHex} roughness={0.3} metalness={0.45} />
@@ -200,6 +201,78 @@ function TokenSculpture({ token, colorHex }: { token: TokenId; colorHex: string 
           </mesh>
         </group>
       );
+    case 'ANCHOR':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.14, 0]} castShadow>
+            <cylinderGeometry args={[0.03, 0.03, 0.24, 12]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0, 0.24, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.045, 0.015, 10, 16]} />
+            {accentMat}
+          </mesh>
+          <mesh position={[0, 0.18, 0]} castShadow>
+            <boxGeometry args={[0.18, 0.03, 0.03]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0, 0.09, 0]} rotation={[0, 0, Math.PI]} castShadow>
+            <torusGeometry args={[0.11, 0.025, 10, 16, Math.PI]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
+    case 'PLANE':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.14, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.045, 0.035, 0.28, 12]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0.02, 0.14, 0]} castShadow>
+            <boxGeometry args={[0.09, 0.02, 0.3]} />
+            {accentMat}
+          </mesh>
+          <mesh position={[-0.11, 0.19, 0]} castShadow>
+            <boxGeometry args={[0.06, 0.08, 0.02]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
+    case 'TROPHY':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[0, 0.04, 0]} castShadow>
+            <cylinderGeometry args={[0.11, 0.13, 0.06, 16]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0, 0.11, 0]} castShadow>
+            <cylinderGeometry args={[0.03, 0.045, 0.09, 12]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0, 0.2, 0]} castShadow>
+            <cylinderGeometry args={[0.13, 0.07, 0.14, 16]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
+    case 'KEY':
+      return (
+        <group position={[0, 0.08, 0]}>
+          <mesh position={[-0.08, 0.14, 0]} castShadow>
+            <torusGeometry args={[0.07, 0.022, 10, 18]} />
+            {accentMat}
+          </mesh>
+          <mesh position={[0.06, 0.14, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.022, 0.022, 0.18, 10]} />
+            {silverMat}
+          </mesh>
+          <mesh position={[0.11, 0.09, 0]} castShadow>
+            <boxGeometry args={[0.06, 0.06, 0.025]} />
+            {accentMat}
+          </mesh>
+        </group>
+      );
     case 'CAT':
     default:
       return (
@@ -224,6 +297,7 @@ export function Token3D({
   baseY = BOARD_TOP_Y,
   scaleFactor = 1,
   hopDurationSec = 0.14,
+  currencySymbol = '$',
   isCurrentTurn,
 }: Token3DProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -339,13 +413,19 @@ export function Token3D({
       )}
 
       {/* HQ Sculpted GLB Token Piece (with procedural fallback) */}
-      <GlbModel
-        url={TOKEN_GLB_URLS[player.token]}
-        accentColor={player.colorHex}
-        position={[0, 0.082, 0]}
-        scale={0.35}
-        fallback={<TokenSculpture token={player.token} colorHex={player.colorHex} />}
-      />
+      {TOKEN_GLB_URLS[player.token] ? (
+        <GlbModel
+          url={TOKEN_GLB_URLS[player.token]!}
+          accentColor={player.colorHex}
+          position={[0, 0.082, 0]}
+          scale={0.35}
+          fallback={<TokenSculpture token={player.token} colorHex={player.colorHex} />}
+        />
+      ) : (
+        <group position={[0, 0.082, 0]}>
+          <TokenSculpture token={player.token} colorHex={player.colorHex} />
+        </group>
+      )}
 
       {/* Floating 3D Cash Delta Popup */}
       {cashPopup && (
@@ -357,7 +437,9 @@ export function Token3D({
                 : 'bg-rose-600 text-white'
             }`}
           >
-            {cashPopup.delta > 0 ? `+$${cashPopup.delta}` : `-$${Math.abs(cashPopup.delta)}`}
+            {cashPopup.delta > 0
+              ? `+${currencySymbol}${cashPopup.delta.toLocaleString()}`
+              : `-${currencySymbol}${Math.abs(cashPopup.delta).toLocaleString()}`}
           </div>
         </Html>
       )}

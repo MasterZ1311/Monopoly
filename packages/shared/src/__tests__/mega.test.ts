@@ -77,12 +77,16 @@ function setupMega(
 }
 
 describe('Mega Monopoly Data & Rules Engine', () => {
-  it('encodes 12 tokens, 81 board spaces (56 Outer + 25 Inner), 13 districts, 5 bridges, action cards, and market events', () => {
-    expect(TOKEN_IDS).toHaveLength(12);
+  it('encodes 16 tokens, 81 board spaces (56 Outer + 25 Inner), 13 districts, 5 bridges, action cards, and market events', () => {
+    expect(TOKEN_IDS).toHaveLength(16);
     expect(TOKEN_IDS).toContain('ROCKET');
     expect(TOKEN_IDS).toContain('DIAMOND');
     expect(TOKEN_IDS).toContain('CROWN');
     expect(TOKEN_IDS).toContain('TRAIN_ENGINE');
+    expect(TOKEN_IDS).toContain('ANCHOR');
+    expect(TOKEN_IDS).toContain('PLANE');
+    expect(TOKEN_IDS).toContain('TROPHY');
+    expect(TOKEN_IDS).toContain('KEY');
 
     expect(MEGA_BOARD_SPACES).toHaveLength(81);
     MEGA_BOARD_SPACES.forEach((s, i) => expect(s.index).toBe(i));
@@ -153,7 +157,7 @@ describe('Mega Monopoly Data & Rules Engine', () => {
     }
     const p2CashBeforeBuild = state.players.find((p) => p.id === p2)!.cash;
 
-    // p1 builds Skyscraper on Bogotá (1)
+    // p1 builds Skyscraper on Panaji (1)
     state.game.currentPlayerId = p1;
     const skyRes = applyMegaAction(state, p1, { type: 'mega:build_skyscraper', spaceIndex: 1 }, rng, settings, 101);
     if (!skyRes.ok) throw new Error(skyRes.message);
@@ -163,11 +167,11 @@ describe('Mega Monopoly Data & Rules Engine', () => {
     // p2 received 3 * 10% of skyscraper build cost (150 * 1.5 = 225 -> 10% = 23 -> 69)
     expect(state.players.find((p) => p.id === p2)!.cash).toBeGreaterThan(p2CashBeforeBuild);
 
-    // Skyscraper rent on Bogotá is $1,800; p2 has >= 3 shares so gets 25% discount -> $1,350
+    // Skyscraper rent on Panaji is ₹1,800; p2 has >= 3 shares so gets 25% discount -> ₹1,350
     const tenant = state.players.find((p) => p.id === p2)!;
     expect(calculateMegaRent(state.game, state.players, tenant, 1, 7, settings)).toBe(1350);
 
-    // Transit Depot on Shinkansen Express (4) doubles rent from $100 to $200
+    // Transit Depot on Vande Bharat Express (4) doubles rent from ₹100 to ₹200
     state.game.properties[4]!.ownerId = p1;
     const depotRes = applyMegaAction(state, p1, { type: 'mega:build_depot', spaceIndex: 4 }, rng, settings, 102);
     if (!depotRes.ok) throw new Error(depotRes.message);

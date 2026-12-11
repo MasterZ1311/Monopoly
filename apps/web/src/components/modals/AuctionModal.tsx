@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Gavel } from 'lucide-react';
 import { type AuctionState, type Player, type RoomSettings } from '@monopoly/shared';
-import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import { formatMoney, TOKEN_META, currencyForMode } from '../../utils/tokens';
 import { getAnySpaceInfo } from '../../utils/megaTypes';
 
 interface AuctionModalProps {
@@ -22,6 +22,7 @@ export function AuctionModal({
   onBid,
   onPass,
 }: AuctionModalProps) {
+  const cur = currencyForMode(settings.mode);
   const space = getAnySpaceInfo(
     settings.mode,
     settings.megaVariant ?? 'POLYGON_81',
@@ -105,7 +106,7 @@ export function AuctionModal({
           )}
           <div className="text-lg font-extrabold text-white">{space.name}</div>
           {space.price !== undefined && (
-            <div className="text-xs text-slate-400">Face Value: {formatMoney(space.price)}</div>
+            <div className="text-xs text-slate-400">Face Value: {formatMoney(space.price, cur)}</div>
           )}
         </div>
 
@@ -116,7 +117,7 @@ export function AuctionModal({
               Highest Bid
             </div>
             <div className="text-2xl font-black text-white">
-              {formatMoney(auction.highestBid)}
+              {formatMoney(auction.highestBid, cur)}
             </div>
           </div>
           <div className="text-right">
@@ -148,8 +149,8 @@ export function AuctionModal({
                     onClick={() => void onBid(target)}
                     className="rounded-xl bg-emerald-500 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    +${inc}
-                    <div className="text-[10px] font-semibold opacity-80">${target}</div>
+                    +{cur}{inc}
+                    <div className="text-[10px] font-semibold opacity-80">{cur}{target}</div>
                   </button>
                 );
               })}
@@ -162,7 +163,7 @@ export function AuctionModal({
                 max={you.cash}
                 value={customBid}
                 onChange={(e) => setCustomBid(e.target.value)}
-                placeholder={`Custom > $${auction.highestBid}`}
+                placeholder={`Custom > ${cur}${auction.highestBid}`}
                 className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
               />
               <button

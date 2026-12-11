@@ -10,7 +10,7 @@ import {
   type SpaceIndex,
   type TradeBundle,
 } from '@monopoly/shared';
-import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import { currencyForMode, formatMoney, TOKEN_META } from '../../utils/tokens';
 import {
   getAnySpaceInfo,
   hasAnyGroupBuildings,
@@ -116,9 +116,10 @@ export function TradeBuilderModal({
     if (ok) onClose();
   };
 
+  const cur = currencyForMode(mode);
   const describeBundle = (b: TradeBundle) => {
     const parts: string[] = [];
-    if (b.cash > 0) parts.push(formatMoney(b.cash));
+    if (b.cash > 0) parts.push(formatMoney(b.cash, cur));
     if (b.propertyIndices.length > 0) {
       parts.push(
         b.propertyIndices
@@ -271,7 +272,7 @@ export function TradeBuilderModal({
                 >
                   {partners.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {TOKEN_META[p.token].emoji} {p.name} ({formatMoney(p.cash)})
+                      {TOKEN_META[p.token].emoji} {p.name} ({formatMoney(p.cash, cur)})
                     </option>
                   ))}
                 </select>
@@ -285,7 +286,7 @@ export function TradeBuilderModal({
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Cash (Max {formatMoney(you?.cash ?? 0)})
+                      Cash (Max {formatMoney(you?.cash ?? 0, cur)})
                     </label>
                     <input
                       type="number"
@@ -366,7 +367,7 @@ export function TradeBuilderModal({
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Cash (Max {formatMoney(target?.cash ?? 0)})
+                      Cash (Max {formatMoney(target?.cash ?? 0, cur)})
                     </label>
                     <input
                       type="number"

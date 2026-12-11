@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { MegaPlayerState, SpaceIndex, UltimatePlayerState } from '@monopoly/shared';
 import { formatMoney, TOKEN_META } from '../../utils/tokens';
+import { TokenGlyph } from '../TokenIconBadge';
 import {
   TEAM_BADGE_COLORS,
   computeAnyNetWorth,
@@ -59,7 +60,7 @@ function AnimatedMoney({ value }: { value: number }) {
     return () => window.cancelAnimationFrame(rafId);
   }, [value]);
 
-  return <span className="tabular-nums">{formatMoney(display)}</span>;
+  return <span className="tabular-nums">{formatMoney(display, '₹')}</span>;
 }
 
 interface MegaPlayersRailProps {
@@ -150,7 +151,7 @@ export function MegaPlayersRail({
                     {t.teamId}
                   </span>
                   <span className="font-mono font-bold text-slate-200">
-                    {formatMoney(t.netWorth)}
+                    {formatMoney(t.netWorth, '₹')}
                   </span>
                 </div>
               );
@@ -203,12 +204,13 @@ export function MegaPlayersRail({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <div
-                  className={`relative flex shrink-0 items-center justify-center rounded-xl border ${
-                    isCompact ? 'h-8 w-8 text-sm' : 'h-9 w-9 text-base'
+                  className={`relative flex shrink-0 items-center justify-center rounded-xl border text-white shadow-sm ${
+                    isCompact ? 'h-8 w-8' : 'h-9 w-9'
                   }`}
-                  style={{ backgroundColor: `${player.colorHex}25`, borderColor: player.colorHex }}
+                  style={{ backgroundColor: player.colorHex, borderColor: 'rgba(255,255,255,0.75)' }}
+                  title={meta.label}
                 >
-                  {meta.emoji}
+                  <TokenGlyph token={player.token} className={isCompact ? 'h-4 w-4' : 'h-5 w-5'} />
                   {isCurrent && !player.bankrupt && (
                     <span
                       className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-950"
@@ -245,7 +247,7 @@ export function MegaPlayersRail({
                     )}
                   </div>
                   <div className="truncate text-[10px] text-slate-400">
-                    Worth <span className="text-slate-200 font-semibold">{formatMoney(netWorth)}</span>
+                    Worth <span className="text-slate-200 font-semibold">{formatMoney(netWorth, '₹')}</span>
                     {!isCompact && ` · ${spaceInfo.name}`}
                   </div>
                 </div>

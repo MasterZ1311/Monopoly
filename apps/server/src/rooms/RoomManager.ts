@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   DEFAULT_ROOM_SETTINGS,
+  PLAYER_COLORS,
   ROOM_CODE_ALPHABET,
   TOKEN_IDS,
   ULTIMATE_PURCHASABLE_INDICES,
@@ -47,21 +48,6 @@ import {
   sanitizeGameForClient,
   sanitizeRoomForClient,
 } from '../socket/sanitize.js';
-
-const PLAYER_COLORS = [
-  '#ef4444', // Red
-  '#3b82f6', // Blue
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#8b5cf6', // Violet
-  '#ec4899', // Pink
-  '#06b6d4', // Cyan
-  '#f97316', // Orange
-  '#84cc16', // Lime
-  '#14b8a6', // Teal
-  '#6366f1', // Indigo
-  '#e11d48', // Rose
-] as const;
 
 const MAX_ACTION_CACHE = 50;
 const TIME_BANK_REWARD_MS = 10_000;
@@ -319,17 +305,17 @@ export class RoomManager {
 
   private pickNextSeatIndex(players: readonly Player[]): number {
     const used = new Set(players.map((p) => p.seatIndex));
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 16; i++) {
       if (!used.has(i)) return i;
     }
     return players.length;
   }
 
   private pickColorHex(seatIndex: number, players: readonly Player[]): string {
-    const used = new Set(players.map((p) => p.colorHex));
+    const used = new Set(players.map((p) => p.colorHex.toLowerCase()));
     const preferred = PLAYER_COLORS[seatIndex % PLAYER_COLORS.length]!;
-    if (!used.has(preferred)) return preferred;
-    return PLAYER_COLORS.find((c) => !used.has(c)) ?? preferred;
+    if (!used.has(preferred.toLowerCase())) return preferred;
+    return PLAYER_COLORS.find((c) => !used.has(c.toLowerCase())) ?? preferred;
   }
 
   createRoom(
@@ -338,6 +324,7 @@ export class RoomManager {
     partialSettings?: Partial<RoomSettings>,
     password?: string,
     requestOrigin?: string,
+    colorHex?: string,
   ): {
     code: RoomCode;
     shareUrl: string;
@@ -362,9 +349,9 @@ export class RoomManager {
       } else if (partialSettings?.startingCash === undefined) {
         settings.startingCash = 10_000;
       }
-      settings.maxPlayers = Math.max(2, Math.min(12, settings.maxPlayers));
+      settings.maxPlayers = Math.max(2, Math.min(16, settings.maxPlayers));
     } else {
-      settings.maxPlayers = Math.max(2, Math.min(8, settings.maxPlayers));
+      settings.maxPlayers = Math.max(2, Math.min(12, settings.maxPlayers));
     }
 
     const playerId = randomUUID();
@@ -375,7 +362,7 @@ export class RoomManager {
       seatIndex: 0,
       name: hostName.trim(),
       token,
-      colorHex: PLAYER_COLORS[0],
+      colorHex: colorHex ?? PLAYER_COLORS[0],
       isBot: false,
       isHost: true,
       connected: false,
@@ -428,6 +415,7 @@ export class RoomManager {
     playerCount: number;
     maxPlayers: number;
     availableTokens: TokenId[];
+    takenColors: string[];
     settings: RoomSettings;
     hasPassword: boolean;
     locked: boolean;
@@ -441,6 +429,7 @@ export class RoomManager {
     const { room } = runtime;
     const taken = new Set(room.players.map((p) => p.token));
     const availableTokens = TOKEN_IDS.filter((t) => !taken.has(t));
+    const takenColors = room.players.map((p) => p.colorHex);
     const host = room.players.find((p) => p.isHost);
 
     return {
@@ -449,6 +438,7 @@ export class RoomManager {
       playerCount: room.players.length,
       maxPlayers: room.settings.maxPlayers,
       availableTokens,
+      takenColors,
       settings: room.settings,
       hasPassword: Boolean(room.passwordHash),
       locked: room.locked,
@@ -463,6 +453,7 @@ export class RoomManager {
     name: string,
     token: TokenId,
     password?: string,
+    colorHex?: string,
   ): Promise<
     AckResponse<{
       playerId: PlayerId;
@@ -492,6 +483,12 @@ export class RoomManager {
       if (room.players.some((p) => p.token === token)) {
         return { ok: false, code: 'TOKEN_TAKEN', message: 'Token already taken' };
       }
+      if (
+        colorHex &&
+        room.players.some((p) => p.colorHex.toLowerCase() === colorHex.toLowerCase())
+      ) {
+        return { ok: false, code: 'COLOR_TAKEN', message: 'Color already chosen by another player' };
+      }
 
       const playerId = randomUUID();
       const playerToken = randomBytes(24).toString('hex');
@@ -502,7 +499,7 @@ export class RoomManager {
         seatIndex,
         name: name.trim(),
         token,
-        colorHex: this.pickColorHex(seatIndex, room.players),
+        colorHex: colorHex ?? this.pickColorHex(seatIndex, room.players),
         isBot: false,
         isHost: false,
         connected: true,
@@ -756,11 +753,22 @@ export class RoomManager {
       }
 
       const nextSettings: RoomSettings = { ...room.settings, ...partial };
-      if (nextSettings.mode === 'CLASSIC' && nextSettings.maxPlayers > 8) {
+      if (nextSettings.mode === 'CLASSIC' && nextSettings.maxPlayers > 12) {
+        if (partial.mode === 'CLASSIC' && partial.maxPlayers === undefined) {
+          nextSettings.maxPlayers = 12;
+        } else {
+          return {
+            ok: false,
+            code: 'RULE_VIOLATION',
+            message: 'Classic mode supports at most 12 players',
+          };
+        }
+      }
+      if (nextSettings.mode === 'MEGA' && nextSettings.maxPlayers > 16) {
         return {
           ok: false,
           code: 'RULE_VIOLATION',
-          message: 'Classic mode supports at most 8 players',
+          message: 'Mega mode supports at most 16 players',
         };
       }
       if (nextSettings.mode === 'MEGA') {
@@ -867,6 +875,7 @@ export class RoomManager {
     code: string,
     playerId: PlayerId,
     token: TokenId,
+    colorHex?: string,
   ): Promise<AckResponse<{ stateVersion: number }>> {
     const normalized = this.normalizeCode(code);
     if (!this.runtimes.has(normalized)) {
@@ -885,8 +894,56 @@ export class RoomManager {
       if (room.players.some((p) => p.id !== playerId && p.token === token)) {
         return { ok: false, code: 'TOKEN_TAKEN', message: 'Token already taken' };
       }
+      if (
+        colorHex &&
+        room.players.some(
+          (p) => p.id !== playerId && p.colorHex.toLowerCase() === colorHex.toLowerCase(),
+        )
+      ) {
+        return { ok: false, code: 'COLOR_TAKEN', message: 'Color already chosen by another player' };
+      }
 
       actor.token = token;
+      if (colorHex) {
+        actor.colorHex = colorHex;
+      }
+      room.stateVersion += 1;
+      room.updatedAt = Date.now();
+      runtime.dirty = true;
+      this.callbacks.onRoomSnapshot(room.code, sanitizeRoomForClient(room));
+
+      return { ok: true, data: { stateVersion: room.stateVersion } };
+    });
+  }
+
+  async selectColor(
+    code: string,
+    playerId: PlayerId,
+    colorHex: string,
+  ): Promise<AckResponse<{ stateVersion: number }>> {
+    const normalized = this.normalizeCode(code);
+    if (!this.runtimes.has(normalized)) {
+      return { ok: false, code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+    }
+
+    return this.enqueue(normalized, (runtime) => {
+      const { room } = runtime;
+      if (room.status !== 'LOBBY') {
+        return { ok: false, code: 'INVALID_PHASE', message: 'Cannot change color after start' };
+      }
+      const actor = room.players.find((p) => p.id === playerId);
+      if (!actor) {
+        return { ok: false, code: 'UNAUTHORIZED', message: 'Player not in room' };
+      }
+      if (
+        room.players.some(
+          (p) => p.id !== playerId && p.colorHex.toLowerCase() === colorHex.toLowerCase(),
+        )
+      ) {
+        return { ok: false, code: 'COLOR_TAKEN', message: 'Color already chosen by another player' };
+      }
+
+      actor.colorHex = colorHex;
       room.stateVersion += 1;
       room.updatedAt = Date.now();
       runtime.dirty = true;

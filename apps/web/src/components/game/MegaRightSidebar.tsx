@@ -279,8 +279,8 @@ export function MegaRightSidebar({
                 </div>
                 {selectedInfo.price !== undefined && selectedInfo.mortgageValue !== undefined && (
                   <div className="text-[11px] text-emerald-400">
-                    Price: {formatMoney(selectedInfo.price)} · Mortgage:{' '}
-                    {formatMoney(selectedInfo.mortgageValue)}
+                    Price: {formatMoney(selectedInfo.price, '₹')} · Mortgage:{' '}
+                    {formatMoney(selectedInfo.mortgageValue, '₹')}
                   </div>
                 )}
               </div>
@@ -417,7 +417,7 @@ export function MegaRightSidebar({
                                             spaceIndex: idx,
                                           })
                                         }
-                                        title={`Build Skyscraper (${formatMoney(skyscraperCost)})`}
+                                        title={`Build Skyscraper (${formatMoney(skyscraperCost, '₹')})`}
                                         className="rounded-md bg-sky-500 px-1.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-30"
                                       >
                                         +Sky
@@ -429,7 +429,7 @@ export function MegaRightSidebar({
                                         onClick={() =>
                                           void onIntent('build:house', { spaceIndex: idx })
                                         }
-                                        title={`Build House/Hotel (${formatMoney(houseCost)})`}
+                                        title={`Build House/Hotel (${formatMoney(houseCost, '₹')})`}
                                         className="rounded-md bg-emerald-500 p-1 text-slate-950 hover:bg-emerald-400 disabled:opacity-30"
                                       >
                                         <Plus className="h-3 w-3" />
@@ -446,7 +446,7 @@ export function MegaRightSidebar({
                                     }
                                     className="rounded-md border border-slate-700 bg-slate-800 px-1.5 py-1 text-[10px] font-semibold text-slate-300 hover:bg-slate-700 disabled:opacity-30"
                                   >
-                                    +{formatMoney(sp.mortgageValue)}
+                                    +{formatMoney(sp.mortgageValue, '₹')}
                                   </button>
                                 ) : (
                                   <button
@@ -527,7 +527,7 @@ export function MegaRightSidebar({
                                 }
                                 className="rounded-md bg-amber-500/20 px-1.5 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/30 disabled:opacity-30"
                               >
-                                +Depot {formatMoney(depotCost)}
+                                +Depot {formatMoney(depotCost, '₹')}
                               </button>
                             )}
                             {!prop.mortgaged ? (
@@ -642,7 +642,7 @@ export function MegaRightSidebar({
                       onClick={() => void onIntent('mega:buy_stock', { colorGroup: group })}
                       className="btn-tactile shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-35"
                     >
-                      Buy {formatMoney(effectivePrice)}
+                      Buy {formatMoney(effectivePrice, '₹')}
                     </button>
                   </div>
 
@@ -775,7 +775,7 @@ export function MegaRightSidebar({
                   {ultYou.rollThreeCard.numbers.join('  ·  ')}
                 </div>
                 <div className="text-[10px] text-indigo-300">
-                  Earn +$50 (1 match), +$200 (2), or +$1,000 (3) when any player rolls!
+                  Earn +₹50 (1 match), +₹200 (2), or +₹1,000 (3) when any player rolls!
                 </div>
               </div>
             )}

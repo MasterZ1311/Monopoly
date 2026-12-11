@@ -54,7 +54,7 @@ export function registerHttpRoutes(
       });
     }
 
-    const { hostName, token, password, settings } = parsed.data;
+    const { hostName, token, colorHex, password, settings } = parsed.data;
     const forwardedProto = request.headers['x-forwarded-proto'];
     const proto =
       typeof forwardedProto === 'string'
@@ -67,7 +67,14 @@ export function registerHttpRoutes(
         : request.headers.host;
     const requestOrigin = hostHeader ? `${proto}://${hostHeader}` : undefined;
 
-    const created = roomManager.createRoom(hostName, token, settings, password, requestOrigin);
+    const created = roomManager.createRoom(
+      hostName,
+      token,
+      settings,
+      password,
+      requestOrigin,
+      colorHex,
+    );
     return reply.status(201).send(created);
   });
 

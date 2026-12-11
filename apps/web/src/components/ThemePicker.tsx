@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Moon, Palette, RotateCcw, Sun } from 'lucide-react';
-import { TABLETOP_THEMES, type ThemeId, useThemeStore } from '../utils/theme';
+import { Cpu, Leaf, Moon, Palette, RotateCcw, Sparkles, Sun } from 'lucide-react';
+import {
+  TABLETOP_THEMES,
+  type GraphicsMode,
+  type ThemeId,
+  isEcoGraphics,
+  useThemeStore,
+} from '../utils/theme';
 
 export function ThemePicker() {
-  const { themeId, customAccent, colorMode, setTheme, setCustomAccent, setColorMode } = useThemeStore();
+  const {
+    themeId,
+    customAccent,
+    colorMode,
+    graphicsMode,
+    setTheme,
+    setCustomAccent,
+    setColorMode,
+    setGraphicsMode,
+  } = useThemeStore();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -115,6 +130,40 @@ export function ThemePicker() {
                 </button>
               );
             })}
+          </div>
+
+          <div className="mb-2.5">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <span>Graphics Mode</span>
+              <span className="text-emerald-400">
+                {isEcoGraphics(graphicsMode) ? 'Battery / Eco' : 'High Quality'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900/80 p-1">
+              {(
+                [
+                  { mode: 'auto' as GraphicsMode, label: 'Auto', Icon: Cpu },
+                  { mode: 'eco' as GraphicsMode, label: 'Eco', Icon: Leaf },
+                  { mode: 'high' as GraphicsMode, label: 'High', Icon: Sparkles },
+                ] as const
+              ).map(({ mode, label, Icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setGraphicsMode(mode)}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition ${
+                    graphicsMode === mode
+                      ? mode === 'eco'
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'bg-sky-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5">

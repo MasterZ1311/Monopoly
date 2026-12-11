@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, Loader2, Users } from 'lucide-react';
-import { TOKEN_IDS, type TokenId } from '@monopoly/shared';
+import { PLAYER_COLORS, TOKEN_IDS, type TokenId } from '@monopoly/shared';
 import { useRoomStore } from '../store/roomStore';
 import { apiUrl, loadLastNickname } from '../services/socketClient';
 import { TokenPicker } from '../components/TokenPicker';
 import { RoomEdgeCaseView } from '../components/RoomEdgeCaseView';
 import { LobbyView } from './LobbyView';
-import { GameTableView } from './GameTableView';
-import { MegaGameTableView } from './MegaGameTableView';
 import { isMegaRoom } from '../utils/megaTypes';
+
+const GameTableView = lazy(() =>
+  import('./GameTableView').then((mod) => ({ default: mod.GameTableView })),
+);
+const MegaGameTableView = lazy(() =>
+  import('./MegaGameTableView').then((mod) => ({ default: mod.MegaGameTableView })),
+);
 
 export function RoomPage() {
   const { code = '' } = useParams<{ code: string }>();
@@ -36,7 +41,9 @@ export function RoomPage() {
   const [mode, setMode] = useState<'LOADING' | 'JOIN_FORM' | 'SPECTATE_PROMPT' | 'EDGE' | 'READY'>('LOADING');
   const [nickname, setNickname] = useState(() => loadLastNickname() || '');
   const [selectedToken, setSelectedToken] = useState<TokenId>('RACECAR');
+  const [selectedColor, setSelectedColor] = useState<string>(PLAYER_COLORS[1]);
   const [takenTokens, setTakenTokens] = useState<TokenId[]>([]);
+  const [takenColors, setTakenColors] = useState<string[]>([]);
   const [hasPassword, setHasPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [spectatorsAllowed, setSpectatorsAllowed] = useState(true);
@@ -56,15 +63,23 @@ export function RoomPage() {
         if (resp.ok) {
           const info = (await resp.json()) as {
             availableTokens: TokenId[];
+            takenColors?: string[];
             hasPassword?: boolean;
             settings?: { spectatorsAllowed?: boolean };
           };
           const taken = TOKEN_IDS.filter((t) => !info.availableTokens.includes(t));
+          const usedColors = info.takenColors ?? [];
           setTakenTokens(taken);
+          setTakenColors(usedColors);
           setHasPassword(Boolean(info.hasPassword));
           setSpectatorsAllowed(info.settings?.spectatorsAllowed ?? true);
           if (info.availableTokens[0]) {
             setSelectedToken(info.availableTokens[0]);
+          }
+          const usedLower = new Set(usedColors.map((c) => c.toLowerCase()));
+          const freeColor = PLAYER_COLORS.find((c) => !usedLower.has(c.toLowerCase()));
+          if (freeColor) {
+            setSelectedColor(freeColor);
           }
         }
       } catch {
@@ -108,6 +123,7 @@ export function RoomPage() {
       nickname.trim(),
       selectedToken,
       password.trim() || undefined,
+      selectedColor,
     );
     if (ok) {
       setMode('READY');
@@ -139,6 +155,7 @@ export function RoomPage() {
               youPlayerId={youPlayerId}
               onCopyToast={(msg) => showToast(msg, 'success')}
               onSelectToken={(token) => void sendLobbyIntent('lobby:select_token', { token })}
+              onSelectColor={(colorHex) => void sendLobbyIntent('lobby:select_color', { colorHex })}
               onToggleReady={(ready) => void sendLobbyIntent('lobby:toggle_ready', { ready })}
               onUpdateSettings={(settings) => void sendLobbyIntent('lobby:update_settings', { settings })}
               onAddBot={(difficulty) => void sendLobbyIntent('lobby:add_bot', { difficulty })}
@@ -156,10 +173,17 @@ export function RoomPage() {
               }}
               onStartGame={() => void sendLobbyIntent('lobby:start_game', {})}
             />
-          ) : isMegaRoom(room) ? (
-            <MegaGameTableView room={room} />
           ) : (
-            <GameTableView room={room} />
+            <Suspense
+              fallback={
+                <div className="h-dvh w-screen bg-slate-950 text-slate-200 flex flex-col items-center justify-center gap-3">
+                  <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+                  <p className="text-xs font-medium text-slate-400">Loading 3D Game Table...</p>
+                </div>
+              }
+            >
+              {isMegaRoom(room) ? <MegaGameTableView room={room} /> : <GameTableView room={room} />}
+            </Suspense>
           )}
         </motion.div>
       </AnimatePresence>
@@ -262,12 +286,15 @@ export function RoomPage() {
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Choose Token
+              Choose 3D Piece &amp; Colour
             </label>
             <TokenPicker
               selected={selectedToken}
               takenTokens={takenTokens}
               onSelect={setSelectedToken}
+              selectedColor={selectedColor}
+              takenColors={takenColors}
+              onSelectColor={setSelectedColor}
             />
           </div>
 

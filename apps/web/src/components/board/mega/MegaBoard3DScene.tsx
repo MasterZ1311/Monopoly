@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Grid2x2, RotateCcw } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -41,7 +41,7 @@ import {
   formatMoney,
 } from '../../../utils/tokens';
 import type { PublicMegaGameView, PublicUltimateGameView } from '../../../utils/megaTypes';
-import { TABLETOP_THEMES, useThemeStore } from '../../../utils/theme';
+import { TABLETOP_THEMES, useEcoGraphics, useThemeStore } from '../../../utils/theme';
 import { useRoomStore } from '../../../store/roomStore';
 import { sfx } from '../../../utils/sfx';
 import { Token3D } from '../three/Token3D';
@@ -63,6 +63,7 @@ import {
 import { computeHopDurationSec, computeHopStepMs } from '../three/hopTiming';
 import { FollowDistanceControl } from '../FollowDistanceControl';
 import { SpaceHoverCard } from '../SpaceHoverCard';
+import { Mega2DBoard } from './Mega2DBoard';
 
 export type MegaCameraPreset = 'ISOMETRIC' | 'TOP_DOWN' | 'PENTAGON' | 'FOLLOW';
 
@@ -216,74 +217,117 @@ function makeUnifiedTileTexture(
   tileHex: string,
   ownerColor?: string,
   mortgaged?: boolean,
+  isEco = false,
 ): THREE.CanvasTexture {
+  // High-visibility typography at 1.0 scale on High and 0.6875 on Eco (keeps VRAM low while crisp).
+  const texScale = isEco ? 0.6875 : 1.0;
   const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 480;
+  canvas.width = Math.round(384 * texScale);
+  canvas.height = Math.round(480 * texScale);
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(texScale, texScale);
 
-  ctx.fillStyle = mortgaged ? '#CBD5E1' : tile.isVIP ? '#1E293B' : tileHex;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = mortgaged ? '#CBD5E1' : tile.isVIP ? '#0F172A' : tileHex;
+  ctx.fillRect(0, 0, 384, 480);
 
-  ctx.strokeStyle = tile.isVIP ? '#F59E0B' : '#1E293B';
-  ctx.lineWidth = tile.isVIP ? 10 : 7;
-  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+  ctx.strokeStyle = tile.isVIP ? '#F59E0B' : '#0F172A';
+  ctx.lineWidth = tile.isVIP ? 12 : 9;
+  ctx.strokeRect(4, 4, 376, 472);
 
   if (tile.bandHex) {
     ctx.fillStyle = tile.bandHex;
-    ctx.fillRect(8, 8, canvas.width - 16, 78);
+    ctx.fillRect(9, 9, 366, 94);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.fillRect(9, 99, 366, 4);
     if (tile.bandLabel) {
       ctx.fillStyle = tile.bandTextHex ?? '#FFFFFF';
-      ctx.font = '900 26px system-ui, sans-serif';
+      ctx.font = '900 32px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(tile.bandLabel, canvas.width / 2, 56);
+      ctx.fillText(tile.bandLabel, 192, 68, 344);
+    }
+  }
+
+  // Dynamic font auto-sizing so long Indian city/place names stay huge and never clip
+  const words = tile.name.split(' ');
+  const bodyTop = tile.bandHex ? 120 : 48;
+  const bodyBottom = tile.price !== undefined || tile.amount !== undefined ? 356 : 422;
+  const maxWidth = 344;
+
+  let chosenSize = 48;
+  let chosenLines: string[] = [];
+  for (const fontSize of [48, 43, 39, 35, 31]) {
+    ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    const lines: string[] = [];
+    let current = '';
+    let oversizedWord = false;
+    for (const w of words) {
+      if (ctx.measureText(w).width > maxWidth) {
+        oversizedWord = true;
+      }
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = w;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    const lineHeight = fontSize * 1.14;
+    if ((!oversizedWord && lines.length * lineHeight <= bodyBottom - bodyTop) || fontSize === 31) {
+      chosenSize = fontSize;
+      chosenLines = lines.slice(0, 4);
+      break;
     }
   }
 
   ctx.fillStyle = tile.isVIP ? '#F8FAFC' : '#020617';
-  ctx.font = '900 32px system-ui, -apple-system, sans-serif';
+  ctx.font = `900 ${chosenSize}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
-  const words = tile.name.split(' ');
-  let line = '';
-  let y = 170;
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > 330) {
-      ctx.fillText(line, canvas.width / 2, y);
-      line = w;
-      y += 38;
-    } else {
-      line = test;
-    }
-  }
-  if (line) ctx.fillText(line, canvas.width / 2, y);
+  ctx.textBaseline = 'middle';
+  const lineH = chosenSize * 1.14;
+  const totalTextH = chosenLines.length * lineH;
+  const startY = (bodyTop + bodyBottom) / 2 - totalTextH / 2 + lineH / 2;
+  chosenLines.forEach((ln, idx) => {
+    ctx.fillText(ln, 192, startY + idx * lineH, maxWidth);
+  });
 
   if (tile.price !== undefined) {
-    ctx.fillStyle = tile.isVIP ? '#FCD34D' : '#047857';
-    ctx.font = '900 34px system-ui, sans-serif';
-    ctx.fillText(`$${tile.price}`, canvas.width / 2, 404);
+    ctx.fillStyle = tile.isVIP ? 'rgba(245, 158, 11, 0.2)' : 'rgba(4, 120, 87, 0.12)';
+    ctx.fillRect(24, 360, 336, 60);
+    ctx.fillStyle = tile.isVIP ? '#FCD34D' : '#065F46';
+    ctx.font = '900 46px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`₹${tile.price.toLocaleString('en-IN')}`, 192, 392, 320);
   } else if (tile.amount !== undefined) {
-    ctx.fillStyle = '#E11D48';
-    ctx.font = '900 34px system-ui, sans-serif';
-    ctx.fillText(`-$${tile.amount}`, canvas.width / 2, 404);
+    ctx.fillStyle = 'rgba(225, 29, 72, 0.14)';
+    ctx.fillRect(24, 360, 336, 60);
+    ctx.fillStyle = '#BE123C';
+    ctx.font = '900 46px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`-₹${tile.amount.toLocaleString('en-IN')}`, 192, 392, 320);
   }
+
+  ctx.textBaseline = 'alphabetic';
 
   if (ownerColor) {
     ctx.fillStyle = ownerColor;
-    ctx.fillRect(14, 430, canvas.width - 28, 30);
+    ctx.fillRect(14, 430, 356, 34);
   }
 
   if (mortgaged) {
-    ctx.fillStyle = 'rgba(225, 29, 72, 0.9)';
-    ctx.fillRect(102, 195, 180, 64);
+    ctx.fillStyle = 'rgba(225, 29, 72, 0.92)';
+    ctx.fillRect(86, 195, 212, 74);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 36px system-ui, sans-serif';
-    ctx.fillText('MORT', canvas.width / 2, 240);
+    ctx.font = '900 42px system-ui, sans-serif';
+    ctx.fillText('MORT', 192, 246);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = isEco ? 1 : 4;
+  if (isEco) {
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+  }
   tex.needsUpdate = true;
   return tex;
 }
@@ -316,11 +360,12 @@ function MegaTileMesh({
   onHoverChange?: (spaceIndex: SpaceIndex | null) => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const isEco = useEcoGraphics();
   const rippleRef = useRef<THREE.Mesh>(null);
   const rippleProgressRef = useRef(1);
   const texture = useMemo(
-    () => makeUnifiedTileTexture(tile, tileHex, ownerColor, mortgaged),
-    [tile, tileHex, ownerColor, mortgaged],
+    () => makeUnifiedTileTexture(tile, tileHex, ownerColor, mortgaged, isEco),
+    [tile, tileHex, ownerColor, mortgaged, isEco],
   );
 
   useEffect(() => {
@@ -391,7 +436,7 @@ function MegaTileMesh({
           <div className="pointer-events-none whitespace-nowrap rounded-lg border border-slate-700/90 bg-slate-950/95 px-2.5 py-1 text-[11px] font-bold text-white shadow-xl">
             <span>{tile.name}</span>
             {tile.price !== undefined && (
-              <span className="ml-1.5 text-emerald-400">${tile.price}</span>
+              <span className="ml-1.5 text-emerald-400">₹{tile.price}</span>
             )}
           </div>
         </Html>
@@ -762,6 +807,7 @@ function CameraRig({
   onFollowDistanceChange?: (distance: number) => void;
 }) {
   const { camera, gl } = useThree();
+  const isEco = useEcoGraphics();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const userInteractingRef = useRef(false);
   const animatingPresetRef = useRef(true);
@@ -827,13 +873,13 @@ function CameraRig({
     }
     animatingPresetRef.current = true;
     if (preset === 'ISOMETRIC') {
-      targetPos.current.set(0, isUltimate ? 13.4 : 12.2, isUltimate ? 14.4 : 13.0);
+      targetPos.current.set(0, isUltimate ? 16.0 : 14.4, isUltimate ? 17.0 : 15.2);
       lookAt.current.set(0, 0, 0);
     } else if (preset === 'TOP_DOWN') {
-      targetPos.current.set(0, isUltimate ? 23.0 : 21.5, 0.01);
+      targetPos.current.set(0, isUltimate ? 28.0 : 25.5, 0.01);
       lookAt.current.set(0, 0, 0);
     } else if (preset === 'PENTAGON') {
-      targetPos.current.set(0, 8.2, 8.2);
+      targetPos.current.set(0, 9.6, 9.6);
       lookAt.current.set(0, 0.3, 0);
     }
   }, [preset, cameraVersion, isUltimate]);
@@ -874,8 +920,9 @@ function CameraRig({
     }
 
     const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      isEco ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (reduced) return;
 
     const alpha = 1 - Math.pow(1 - 0.055, dt * 60);
@@ -906,7 +953,7 @@ function CameraRig({
       dampingFactor={0.08}
       maxPolarAngle={Math.PI / 2.15}
       minDistance={preset === 'FOLLOW' ? followBounds.min : 5.5}
-      maxDistance={32}
+      maxDistance={42}
       onStart={() => {
         userInteractingRef.current = true;
         animatingPresetRef.current = false;
@@ -1038,7 +1085,7 @@ function MegaTabletopSurfaces({
       </mesh>
 
       <mesh position={[0, 0.28, 0]} receiveShadow>
-        <cylinderGeometry args={[3.4, 3.5, 0.06, 32]} />
+        <cylinderGeometry args={[4.3, 4.4, 0.06, 32]} />
         <meshStandardMaterial
           map={pbr.feltAlbedo}
           normalMap={pbr.feltNormal ?? undefined}
@@ -1063,6 +1110,7 @@ export function MegaBoard3DScene({
   onTeleportToSpace,
 }: MegaBoard3DSceneProps) {
   const isUltimate = 'variant' in game && game.variant === 'ULTIMATE_120';
+  const [viewMode, setViewMode] = useState<'3D' | '2D'>('3D');
   const [hoveredSpaceIndex, setHoveredSpaceIndex] = useState<SpaceIndex | null>(null);
   const [cameraVersion, setCameraVersion] = useState(0);
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
@@ -1250,20 +1298,42 @@ export function MegaBoard3DScene({
 
   const followBounds = isUltimate ? ULTIMATE_FOLLOW_BOUNDS : MEGA_FOLLOW_BOUNDS;
   const rollId = lastDiceEvent?.id ?? null;
+  const isEco = useEcoGraphics();
+
+  if (viewMode === '2D') {
+    return (
+      <Mega2DBoard
+        game={game}
+        players={players}
+        displayPositions={displayPositions}
+        selectedSpaceIndex={selectedSpaceIndex}
+        pulseSpaceIndex={pulseSpaceIndex}
+        isTriplesTeleport={isTriplesTeleport}
+        onSelectSpace={onSelectSpace}
+        onTeleportToSpace={onTeleportToSpace}
+        onSwitchTo3D={() => setViewMode('3D')}
+      />
+    );
+  }
 
   return (
     <div
-      className="relative h-full w-full min-h-[380px] rounded-2xl border border-slate-800 overflow-hidden shadow-2xl"
+      className="relative h-full w-full min-h-[340px] rounded-2xl border border-slate-800 overflow-hidden shadow-2xl"
       style={{ backgroundColor: theme.sceneBg }}
     >
       <Canvas
-        shadows
-        dpr={[1, 1.5]}
-        gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
-        camera={{ position: [0, isUltimate ? 13.4 : 12.2, isUltimate ? 14.4 : 13.0], fov: 48 }}
+        shadows={!isEco}
+        dpr={[1, isEco ? 1 : 1.5]}
+        gl={{
+          antialias: !isEco,
+          powerPreference: isEco ? 'low-power' : 'default',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+        }}
+        camera={{ position: [0, isUltimate ? 16.0 : 14.4, isUltimate ? 17.0 : 15.2], fov: 46 }}
       >
         <color attach="background" args={[theme.sceneBg]} />
-        <fog attach="fog" args={[theme.sceneBg, 26, 48]} />
+        <fog attach="fog" args={[theme.sceneBg, 32, 60]} />
 
         <CinematicLightingRig variant="mega" />
 
@@ -1285,6 +1355,18 @@ export function MegaBoard3DScene({
             url="/assets/models/mega-vault.glb"
             position={[0, 0.31, -0.85]}
             scale={2.15}
+            fallback={
+              <group position={[0, 0.31, -0.85]}>
+                <mesh castShadow={!isEco} receiveShadow>
+                  <cylinderGeometry args={[0.75, 0.85, 0.72, 16]} />
+                  <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
+                </mesh>
+                <mesh position={[0, 0.38, 0]} castShadow={!isEco}>
+                  <torusGeometry args={[0.52, 0.08, 12, 24]} />
+                  <meshStandardMaterial color="#F59E0B" metalness={0.8} roughness={0.25} />
+                </mesh>
+              </group>
+            }
           />
         )}
 
@@ -1297,7 +1379,7 @@ export function MegaBoard3DScene({
             <div className="text-[9px] font-bold uppercase tracking-widest text-amber-300">
               {isUltimate ? 'Free Parking Pot' : 'Central Mega Vault'}
             </div>
-            <div className="text-sm font-black text-white">{formatMoney(potValue)}</div>
+            <div className="text-sm font-black text-white">{formatMoney(potValue, '₹')}</div>
           </div>
         </Html>
 
@@ -1353,6 +1435,7 @@ export function MegaBoard3DScene({
                 baseY={ty + 0.02}
                 scaleFactor={isUltimate ? 0.96 : 1.18}
                 hopDurationSec={hopDurations[player.id]}
+                currencySymbol="₹"
                 isCurrentTurn={player.id === game.currentPlayerId}
               />
             );
@@ -1420,6 +1503,16 @@ export function MegaBoard3DScene({
                 className="btn-tactile rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                data-testid="switch-to-2d-btn"
+                onClick={() => setViewMode('2D')}
+                title="Switch to Enhanced 2D Map View"
+                className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800"
+              >
+                <Grid2x2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">2D</span>
               </button>
             </div>
           )}

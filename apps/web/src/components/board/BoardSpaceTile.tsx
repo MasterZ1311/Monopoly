@@ -1,5 +1,6 @@
 import type { BoardSpace, Player, PropertyState } from '@monopoly/shared';
 import { COLOR_GROUP_STYLE, TOKEN_META } from '../../utils/tokens';
+import { TokenIconBadge, TokenGlyph } from '../TokenIconBadge';
 
 export type BoardSide = 'BOTTOM' | 'LEFT' | 'TOP' | 'RIGHT' | 'CORNER';
 
@@ -25,16 +26,16 @@ interface BoardSpaceTileProps {
   onSelect: (spaceIndex: number) => void;
 }
 
-function TokenBadge({ player }: { player: Player }) {
+function TokenBadge({ player, compact = false }: { player: Player; compact?: boolean }) {
   const meta = TOKEN_META[player.token];
   return (
-    <div
-      data-testid={`player-token-${player.id}`}
-      title={`${player.name} (${meta.label})`}
-      className="flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full border-2 border-white text-[11px] sm:text-xs shadow-md transition-transform"
-      style={{ backgroundColor: player.colorHex }}
-    >
-      <span className="leading-none">{meta.emoji}</span>
+    <div data-testid={`player-token-${player.id}`}>
+      <TokenIconBadge
+        token={player.token}
+        colorHex={player.colorHex}
+        size={compact ? 'xs' : 'sm'}
+        title={`${player.name} (${meta.label})`}
+      />
     </div>
   );
 }
@@ -113,7 +114,7 @@ export function BoardSpaceTile({
             </span>
             <div className="mt-0.5 flex flex-wrap items-center justify-center gap-0.5">
               {inJailPlayers.map((p) => (
-                <TokenBadge key={p.id} player={p} />
+                <TokenBadge key={p.id} player={p} compact={inJailPlayers.length > 3} />
               ))}
             </div>
           </div>
@@ -124,7 +125,7 @@ export function BoardSpaceTile({
           </span>
           <div className="flex flex-wrap gap-0.5 justify-end">
             {visitingPlayers.map((p) => (
-              <TokenBadge key={p.id} player={p} />
+              <TokenBadge key={p.id} player={p} compact={visitingPlayers.length > 3} />
             ))}
           </div>
         </div>
@@ -176,7 +177,7 @@ export function BoardSpaceTile({
         {playersHere.length > 0 && (
           <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-0.5 p-1 bg-black/5">
             {playersHere.map((p) => (
-              <TokenBadge key={p.id} player={p} />
+              <TokenBadge key={p.id} player={p} compact={playersHere.length > 4} />
             ))}
           </div>
         )}
@@ -214,12 +215,32 @@ export function BoardSpaceTile({
           ? '/assets/images/icons/tax.svg'
           : null;
 
-  const typeEmoji =
-    space.type === 'CHANCE'
-      ? '❓'
-      : space.type === 'COMMUNITY_CHEST'
-        ? '🎁'
-        : null;
+  const renderSpecialGraphic = () => {
+    if (typeIconSrc) {
+      return (
+        <img
+          src={typeIconSrc}
+          alt=""
+          className="h-4 w-4 sm:h-5 sm:w-5 object-contain drop-shadow-xs"
+        />
+      );
+    }
+    if (space.type === 'CHANCE') {
+      return (
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-amber-500/20 border border-amber-600/40 text-amber-700 text-[11px] font-black">
+          ?
+        </span>
+      );
+    }
+    if (space.type === 'COMMUNITY_CHEST') {
+      return (
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/20 border border-sky-600/40 text-sky-700 text-[10px] font-black">
+          CC
+        </span>
+      );
+    }
+    return null;
+  };
 
   const ownerMarkerClass =
     side === 'TOP'
@@ -247,14 +268,14 @@ export function BoardSpaceTile({
         ...(owner && !isMortgaged ? { backgroundColor: `${owner.colorHex}18` } : {}),
         ...(owner ? { boxShadow: `inset 0 0 0 2px ${owner.colorHex}` } : {}),
       }}
-      className={`relative flex flex-col items-center justify-between border border-slate-700/40 text-slate-900 overflow-hidden transition hover:brightness-95 ${
-        isMortgaged ? 'bg-slate-300/90 opacity-85' : 'bg-[#F4F1EA]'
-      } ${contentPaddingClass} ${ownedPaddingAdjustment} ${isSelected ? 'ring-2 ring-inset ring-amber-500' : ''}`}
+      className={`relative flex flex-col items-center justify-between border border-slate-700/45 text-slate-900 overflow-hidden transition hover:brightness-95 hover:z-10 ${
+        isMortgaged ? 'bg-slate-300/95 opacity-85' : 'bg-[#F8F5EE]'
+      } ${contentPaddingClass} ${ownedPaddingAdjustment} ${isSelected ? 'ring-2 ring-inset ring-amber-500 z-10' : ''}`}
     >
       {/* Color Group Band */}
       {colorStyle && (
         <div
-          className={`absolute ${barPositionClass} flex items-center justify-center border-b border-slate-800/30`}
+          className={`absolute ${barPositionClass} flex items-center justify-center border-b border-slate-900/25 shadow-xs`}
           style={{ backgroundColor: colorStyle.hex }}
         >
           {renderBuildings()}
@@ -269,8 +290,8 @@ export function BoardSpaceTile({
           className={`absolute ${ownerMarkerClass} z-10 inline-flex items-center gap-0.5 rounded-full border border-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-extrabold text-white shadow-sm leading-none pointer-events-none`}
           style={{ backgroundColor: owner.colorHex }}
         >
-          <span className="shrink-0 leading-none">{TOKEN_META[owner.token].emoji}</span>
-          <span className="truncate max-w-[46px] sm:max-w-[60px]">{owner.name}</span>
+          <TokenGlyph token={owner.token} className="h-2.5 w-2.5 shrink-0" />
+          <span className="truncate max-w-[44px] sm:max-w-[58px]">{owner.name}</span>
         </div>
       )}
 
@@ -281,22 +302,14 @@ export function BoardSpaceTile({
         </span>
       )}
 
-      <span className="text-[7px] sm:text-[8.5px] font-semibold leading-[1.05] text-center line-clamp-2 text-slate-900">
+      <span className="text-[7.5px] sm:text-[9px] font-bold leading-[1.08] text-center line-clamp-2 text-slate-900">
         {space.name}
       </span>
 
-      {typeIconSrc ? (
-        <img
-          src={typeIconSrc}
-          alt=""
-          className="h-4 w-4 sm:h-5 sm:w-5 object-contain"
-        />
-      ) : (
-        typeEmoji && <span className="text-xs sm:text-sm leading-none">{typeEmoji}</span>
-      )}
+      {renderSpecialGraphic()}
 
       {priceLabel && (
-        <span className="text-[7.5px] sm:text-[8.5px] font-bold text-slate-700 leading-none">
+        <span className="rounded bg-slate-900/10 px-1 py-0.5 text-[7.5px] sm:text-[8.5px] font-extrabold text-slate-800 leading-none">
           {priceLabel}
         </span>
       )}
@@ -305,7 +318,7 @@ export function BoardSpaceTile({
       {playersHere.length > 0 && (
         <div className="absolute inset-0 z-20 flex flex-wrap items-center justify-center gap-0.5 p-0.5 pointer-events-none">
           {playersHere.map((p) => (
-            <TokenBadge key={p.id} player={p} />
+            <TokenBadge key={p.id} player={p} compact={playersHere.length > 4} />
           ))}
         </div>
       )}

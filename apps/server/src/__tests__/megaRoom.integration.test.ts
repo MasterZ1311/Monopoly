@@ -136,7 +136,7 @@ describe('@monopoly/server Mega Mode integration', () => {
     const info = (await infoRes.json()) as { playerCount: number; maxPlayers: number; availableTokens: string[] };
     expect(info.playerCount).toBe(12);
     expect(info.maxPlayers).toBe(12);
-    expect(info.availableTokens).toHaveLength(0);
+    expect(info.availableTokens).toHaveLength(4);
 
     // 4. Assign teams in lobby
     const teamA = await emitAck(hostSocket, 'lobby:assign_team', {
@@ -339,5 +339,66 @@ describe('@monopoly/server Mega Mode integration', () => {
     expect(rollAck.ok).toBe(true);
     const rollEvt = await rollEvtPromise;
     expect(rollEvt.playerId).toBe(created.playerId);
+  });
+
+  it('supports up to 16 Mega players, up to 12 Classic players, and custom player colour selection', async () => {
+    const { baseUrl } = await startTestServer();
+
+    // 1. Create 16-player Mega room with custom host colour
+    const megaRes = await fetch(`${baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        hostName: 'MegaHost',
+        token: TOKEN_IDS[0],
+        colorHex: '#123456',
+        settings: { mode: 'MEGA', maxPlayers: 16 },
+      }),
+    });
+    expect(megaRes.status).toBe(201);
+    const megaCreated = (await megaRes.json()) as {
+      code: string;
+      playerId: string;
+      playerToken: string;
+      room: PublicRoomView;
+    };
+    expect(megaCreated.room.settings.maxPlayers).toBe(16);
+    expect(megaCreated.room.players[0]!.colorHex).toBe('#123456');
+
+    const hostSocket = await connectSocket(baseUrl);
+    const rejoin = await emitAck<{ playerId: string; room: PublicRoomView }>(hostSocket, 'room:rejoin', {
+      code: megaCreated.code,
+      playerId: megaCreated.playerId,
+      playerToken: megaCreated.playerToken,
+    });
+    expect(rejoin.ok).toBe(true);
+
+    // Fill remaining 15 seats with bots (total = 16 players!)
+    for (let i = 0; i < 15; i++) {
+      const botRes = await emitAck(hostSocket, 'lobby:add_bot', { difficulty: 'EASY' });
+      expect(botRes.ok).toBe(true);
+    }
+
+    // Custom colour update in lobby
+    const colorAck = await emitAck(hostSocket, 'lobby:select_color', { colorHex: '#654321' });
+    expect(colorAck.ok).toBe(true);
+
+    const startAck = await emitAck(hostSocket, 'lobby:start_game', {});
+    expect(startAck.ok).toBe(true);
+
+    // 2. Create 12-player Classic room
+    const classicRes = await fetch(`${baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        hostName: 'ClassicHost',
+        token: TOKEN_IDS[0],
+        settings: { mode: 'CLASSIC', maxPlayers: 12 },
+      }),
+    });
+    expect(classicRes.status).toBe(201);
+    const classicCreated = (await classicRes.json()) as { room: PublicRoomView };
+    expect(classicCreated.room.settings.mode).toBe('CLASSIC');
+    expect(classicCreated.room.settings.maxPlayers).toBe(12);
   });
 });

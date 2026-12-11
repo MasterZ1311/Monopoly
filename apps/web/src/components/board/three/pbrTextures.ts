@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { isSoftwareWebGL } from './StudioEnvironment';
+import { useEcoGraphics } from '../../../utils/theme';
 
 export interface ClassicPbrTextures {
   woodAlbedo: THREE.Texture;
@@ -44,7 +45,8 @@ function loadTileTexture(
  */
 export function useClassicPbrTextures(): ClassicPbrTextures {
   const { gl } = useThree();
-  const useFullMaps = useMemo(() => !isSoftwareWebGL(gl), [gl]);
+  const isEco = useEcoGraphics();
+  const useFullMaps = useMemo(() => !isEco && !isSoftwareWebGL(gl), [gl, isEco]);
 
   const textures = useMemo<ClassicPbrTextures>(() => {
     const loader = new THREE.TextureLoader();
@@ -75,7 +77,8 @@ export function useClassicPbrTextures(): ClassicPbrTextures {
  */
 export function useTabletopPbrTextures(): TabletopPbrTextures {
   const { gl } = useThree();
-  const useFullMaps = useMemo(() => !isSoftwareWebGL(gl), [gl]);
+  const isEco = useEcoGraphics();
+  const useFullMaps = useMemo(() => !isEco && !isSoftwareWebGL(gl), [gl, isEco]);
 
   const textures = useMemo<TabletopPbrTextures>(() => {
     const loader = new THREE.TextureLoader();

@@ -2,10 +2,12 @@ import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { useEcoGraphics } from '../../../utils/theme';
 
 interface StudioEnvironmentProps {
   url?: string;
   intensity?: number;
+  enabled?: boolean;
 }
 
 export function isSoftwareWebGL(gl: THREE.WebGLRenderer): boolean {
@@ -30,11 +32,14 @@ export function isSoftwareWebGL(gl: THREE.WebGLRenderer): boolean {
 export function StudioEnvironment({
   url = '/assets/env/studio-tabletop.hdr',
   intensity = 0.9,
+  enabled = true,
 }: StudioEnvironmentProps) {
   const { gl, scene } = useThree();
+  const isEco = useEcoGraphics();
 
   useEffect(() => {
-    if (isSoftwareWebGL(gl)) {
+    if (!enabled || isEco || isSoftwareWebGL(gl)) {
+      scene.environment = null;
       return;
     }
 
@@ -76,14 +81,14 @@ export function StudioEnvironment({
       hdrTex?.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene, url, intensity]);
+  }, [gl, scene, url, intensity, enabled, isEco]);
 
   return null;
 }
 
 /**
- * Calibrated directional key light with 2048x2048 shadow map on hardware GPUs
- * and 512x512 fallback on software WebGL (SwiftShader) to avoid ReadPixels stalls.
+ * Calibrated directional key light with 2048x2048 shadow map on high quality,
+ * 512x512 in Eco Mode or software WebGL (SwiftShader) to reduce GPU/VRAM load.
  */
 export function StudioKeyLight({
   position,
@@ -99,14 +104,18 @@ export function StudioKeyLight({
   color?: string;
 }) {
   const { gl } = useThree();
-  const shadowSize = useMemo(() => (isSoftwareWebGL(gl) ? 512 : 2048), [gl]);
+  const isEco = useEcoGraphics();
+  const shadowSize = useMemo(
+    () => (isEco || isSoftwareWebGL(gl) ? 512 : 2048),
+    [gl, isEco],
+  );
 
   return (
     <directionalLight
       position={position}
       intensity={intensity}
       color={color}
-      castShadow
+      castShadow={!isEco}
       shadow-mapSize={[shadowSize, shadowSize]}
       shadow-bias={-0.0003}
       shadow-normalBias={0.02}

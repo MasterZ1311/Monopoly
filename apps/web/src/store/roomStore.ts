@@ -121,7 +121,13 @@ interface RoomStore {
   dismissCardModal: () => void;
 
   rejoinOrInspect: (code: string) => Promise<InspectResult>;
-  joinRoom: (code: string, name: string, token: TokenId, password?: string) => Promise<boolean>;
+  joinRoom: (
+    code: string,
+    name: string,
+    token: TokenId,
+    password?: string,
+    colorHex?: string,
+  ) => Promise<boolean>;
   spectateRoom: (code: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   leaveLocalRoom: () => void;
@@ -444,7 +450,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       'ultimate:squeeze_play',
       ({ payout, rollTotal }: { playerId: string; payout: number; rollTotal: number }) => {
         sfx.playCash();
-        get().showToast(`Squeeze Play rolled ${rollTotal}! +$${payout} from each player`, 'success');
+        get().showToast(`Squeeze Play rolled ${rollTotal}! +₹${payout} from each player`, 'success');
       },
     );
 
@@ -452,7 +458,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       'ultimate:roll_three_payout',
       ({ amount, matches }: { playerId: string; amount: number; matches: number }) => {
         sfx.playCash();
-        get().showToast(`Roll Three (${matches} match${matches === 1 ? '' : 'es'}) paid +$${amount}!`, 'success');
+        get().showToast(`Roll Three (${matches} match${matches === 1 ? '' : 'es'}) paid +₹${amount}!`, 'success');
       },
     );
 
@@ -613,7 +619,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     }
   },
 
-  joinRoom: async (code, name, token, password) => {
+  joinRoom: async (code, name, token, password, colorHex) => {
     get().initListeners();
     const normalized = code.trim().toUpperCase();
     set({ joining: true, error: null });
@@ -627,6 +633,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         code: normalized,
         name: name.trim(),
         token,
+        ...(colorHex ? { colorHex } : {}),
         ...(password ? { password } : {}),
       });
 

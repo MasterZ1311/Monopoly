@@ -8,6 +8,7 @@ import { formatMoney, TOKEN_META } from '../../utils/tokens';
 interface GameOverModalProps {
   summary: GameOverSummary;
   players: Player[];
+  currencySymbol?: string;
   isHost?: boolean;
   onRematch?: () => void;
 }
@@ -21,7 +22,13 @@ const CELEBRATION_SPARKS = [
   { x: 58, y: -88, color: '#F59E0B', delay: 0.06 },
 ];
 
-export function GameOverModal({ summary, players, isHost, onRematch }: GameOverModalProps) {
+export function GameOverModal({
+  summary,
+  players,
+  currencySymbol = '$',
+  isHost,
+  onRematch,
+}: GameOverModalProps) {
   const winner = players.find((p) => p.id === summary.winnerId);
 
   return (
@@ -98,7 +105,7 @@ export function GameOverModal({ summary, players, isHost, onRematch }: GameOverM
                   )}
                 </div>
                 <span className="font-bold text-emerald-400">
-                  {formatMoney(row.netWorth)}
+                  {formatMoney(row.netWorth, currencySymbol)}
                 </span>
               </motion.div>
             );

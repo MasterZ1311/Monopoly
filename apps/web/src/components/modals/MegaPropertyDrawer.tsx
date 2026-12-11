@@ -170,34 +170,34 @@ export function MegaPropertyDrawer({
                   <>
                     <div className="grid grid-cols-3 gap-1.5 text-[11px] text-slate-300">
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        Base: <strong className="text-white">{formatMoney(selectedSpace.rents[0])}</strong>
+                        Base: <strong className="text-white">{formatMoney(selectedSpace.rents[0], '₹')}</strong>
                       </div>
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        1H: <strong className="text-white">{formatMoney(selectedSpace.rents[1])}</strong>
+                        1H: <strong className="text-white">{formatMoney(selectedSpace.rents[1], '₹')}</strong>
                       </div>
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        2H: <strong className="text-white">{formatMoney(selectedSpace.rents[2])}</strong>
+                        2H: <strong className="text-white">{formatMoney(selectedSpace.rents[2], '₹')}</strong>
                       </div>
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        3H: <strong className="text-white">{formatMoney(selectedSpace.rents[3])}</strong>
+                        3H: <strong className="text-white">{formatMoney(selectedSpace.rents[3], '₹')}</strong>
                       </div>
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        4H: <strong className="text-white">{formatMoney(selectedSpace.rents[4])}</strong>
+                        4H: <strong className="text-white">{formatMoney(selectedSpace.rents[4], '₹')}</strong>
                       </div>
                       <div className="rounded-lg bg-slate-900/90 px-2 py-1">
-                        Hotel: <strong className="text-amber-300">{formatMoney(selectedSpace.rents[5])}</strong>
+                        Hotel: <strong className="text-amber-300">{formatMoney(selectedSpace.rents[5], '₹')}</strong>
                       </div>
                     </div>
                     <div className="flex items-center justify-between rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px]">
                       <span className="font-semibold text-sky-200">Skyscraper Rent (Tier 6)</span>
                       <span className="font-mono font-extrabold text-sky-300">
-                        {formatMoney(selectedSpace.rents[6] ?? selectedSpace.rents[5] * 2)}
+                        {formatMoney(selectedSpace.rents[6] ?? selectedSpace.rents[5] * 2, '₹')}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-0.5">
-                      <span>Price {formatMoney(selectedSpace.price)}</span>
-                      <span>Build {formatMoney(selectedSpace.houseCost)}</span>
-                      <span>Mortgage {formatMoney(selectedSpace.mortgageValue)}</span>
+                      <span>Price {formatMoney(selectedSpace.price, '₹')}</span>
+                      <span>Build {formatMoney(selectedSpace.houseCost, '₹')}</span>
+                      <span>Mortgage {formatMoney(selectedSpace.mortgageValue, '₹')}</span>
                     </div>
                   </>
                 )}
@@ -207,12 +207,12 @@ export function MegaPropertyDrawer({
                     <div>
                       Rent by Hubs Owned:{' '}
                       <strong className="text-white">
-                        {selectedSpace.rents.map((r) => formatMoney(r)).join(' / ')}
+                        {selectedSpace.rents.map((r) => formatMoney(r, '₹')).join(' / ')}
                       </strong>
                     </div>
                     <div className="text-slate-400">
-                      Price {formatMoney(selectedSpace.price)} · Mortgage{' '}
-                      {formatMoney(selectedSpace.mortgageValue)} · Depot +{formatMoney(depotCost)} (2× Rent)
+                      Price {formatMoney(selectedSpace.price, '₹')} · Mortgage{' '}
+                      {formatMoney(selectedSpace.mortgageValue, '₹')} · Depot +{formatMoney(depotCost, '₹')} (2× Rent)
                     </div>
                   </div>
                 )}
@@ -226,8 +226,8 @@ export function MegaPropertyDrawer({
                       </strong>
                     </div>
                     <div className="text-slate-400">
-                      Price {formatMoney(selectedSpace.price)} · Mortgage{' '}
-                      {formatMoney(selectedSpace.mortgageValue)}
+                      Price {formatMoney(selectedSpace.price, '₹')} · Mortgage{' '}
+                      {formatMoney(selectedSpace.mortgageValue, '₹')}
                     </div>
                   </div>
                 )}
@@ -237,12 +237,12 @@ export function MegaPropertyDrawer({
                     <div>
                       Rent by Cab Companies Owned:{' '}
                       <strong className="text-white">
-                        {selectedSpace.rents.map((r) => formatMoney(r)).join(' / ')}
+                        {selectedSpace.rents.map((r) => formatMoney(r, '₹')).join(' / ')}
                       </strong>
                     </div>
                     <div className="text-slate-400">
-                      Price {formatMoney(selectedSpace.price)} · Mortgage{' '}
-                      {formatMoney(selectedSpace.mortgageValue)}
+                      Price {formatMoney(selectedSpace.price, '₹')} · Mortgage{' '}
+                      {formatMoney(selectedSpace.mortgageValue, '₹')}
                     </div>
                   </div>
                 )}
@@ -368,7 +368,7 @@ export function MegaPropertyDrawer({
                                       : prop.houses > 0
                                         ? `${prop.houses} House${prop.houses > 1 ? 's' : ''}`
                                         : 'Unimproved'}
-                                {' · '}Rent {formatMoney(sp.rents[Math.min(prop.houses, sp.rents.length - 1)] ?? sp.rents[0])}
+                                {' · '}Rent {formatMoney(sp.rents[Math.min(prop.houses, sp.rents.length - 1)] ?? sp.rents[0], '₹')}
                               </div>
                             </div>
 
@@ -379,7 +379,7 @@ export function MegaPropertyDrawer({
                                     type="button"
                                     disabled={!canSell}
                                     onClick={() => void onIntent('build:sell_house', { spaceIndex: idx })}
-                                    title={`Sell building (+${formatMoney(Math.floor(sp.houseCost / 2))})`}
+                                    title={`Sell building (+${formatMoney(Math.floor(sp.houseCost / 2), '₹')})`}
                                     className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
                                   >
                                     <Minus className="h-3.5 w-3.5" />
@@ -393,7 +393,7 @@ export function MegaPropertyDrawer({
                                       }
                                       title={
                                         allHotelsForSky
-                                          ? `Build Skyscraper (${formatMoney(skyscraperCost)})`
+                                          ? `Build Skyscraper (${formatMoney(skyscraperCost, '₹')})`
                                           : 'All properties in group need Hotels + Full Monopoly first'
                                       }
                                       className="rounded-lg bg-sky-500 px-2 py-1 text-[10px] font-extrabold text-slate-950 hover:bg-sky-400 disabled:opacity-30"
@@ -405,7 +405,7 @@ export function MegaPropertyDrawer({
                                       type="button"
                                       disabled={!canBuildHouse}
                                       onClick={() => void onIntent('build:house', { spaceIndex: idx })}
-                                      title={`Build (${formatMoney(houseCost)})`}
+                                      title={`Build (${formatMoney(houseCost, '₹')})`}
                                       className="rounded-lg bg-emerald-500 p-1.5 text-slate-950 hover:bg-emerald-400 disabled:opacity-30"
                                     >
                                       <Plus className="h-3.5 w-3.5" />
@@ -423,7 +423,7 @@ export function MegaPropertyDrawer({
                                   }
                                   className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-30"
                                 >
-                                  Mortgage +{formatMoney(sp.mortgageValue)}
+                                  Mortgage +{formatMoney(sp.mortgageValue, '₹')}
                                 </button>
                               ) : (
                                 <button
@@ -434,7 +434,7 @@ export function MegaPropertyDrawer({
                                   }
                                   className="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-30"
                                 >
-                                  Unmortgage {formatMoney(unmortgageCost)}
+                                  Unmortgage {formatMoney(unmortgageCost, '₹')}
                                 </button>
                               )}
                             </div>
@@ -497,7 +497,7 @@ export function MegaPropertyDrawer({
                               onClick={() => void onIntent('mega:build_depot', { spaceIndex: idx })}
                               className="rounded-lg bg-amber-500/20 border border-amber-500/40 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-500/30 disabled:opacity-30"
                             >
-                              +Depot ({formatMoney(depotCost)})
+                              +Depot ({formatMoney(depotCost, '₹')})
                             </button>
                           )}
                           {!prop.mortgaged ? (
@@ -509,7 +509,7 @@ export function MegaPropertyDrawer({
                               }
                               className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-30"
                             >
-                              Mortgage +{formatMoney(sp.mortgageValue)}
+                              Mortgage +{formatMoney(sp.mortgageValue, '₹')}
                             </button>
                           ) : (
                             <button
@@ -520,7 +520,7 @@ export function MegaPropertyDrawer({
                               }
                               className="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-30"
                             >
-                              Unmortgage {formatMoney(unmortgageCost)}
+                              Unmortgage {formatMoney(unmortgageCost, '₹')}
                             </button>
                           )}
                         </div>

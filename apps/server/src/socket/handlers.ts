@@ -12,6 +12,7 @@ import {
   LobbyAddBotPayloadSchema,
   LobbyAssignTeamSchema,
   LobbyRemovePlayerPayloadSchema,
+  LobbySelectColorPayloadSchema,
   LobbySelectTokenPayloadSchema,
   LobbyToggleLockPayloadSchema,
   LobbyToggleReadyPayloadSchema,
@@ -267,8 +268,8 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
         return failAck(ack, 'INVALID_PAYLOAD', parsed.error.issues[0]?.message ?? 'Invalid payload');
       }
 
-      const { code, name, token, password } = parsed.data;
-      const res = await roomManager.joinRoom(code, name, token, password);
+      const { code, name, token, colorHex, password } = parsed.data;
+      const res = await roomManager.joinRoom(code, name, token, password, colorHex);
       if (!res.ok) {
         return replyAck(ack, res);
       }
@@ -358,7 +359,28 @@ export function registerSocketHandlers(io: Server, roomManager: RoomManager): vo
       if (!parsed.success) {
         return failAck(ack, 'INVALID_PAYLOAD', parsed.error.issues[0]?.message ?? 'Invalid token');
       }
-      replyAck(ack, await roomManager.selectToken(auth.code, auth.playerId, parsed.data.token));
+      replyAck(
+        ack,
+        await roomManager.selectToken(
+          auth.code,
+          auth.playerId,
+          parsed.data.token,
+          parsed.data.colorHex,
+        ),
+      );
+    });
+
+    socket.on('lobby:select_color', async (rawPayload: unknown, ack?: unknown) => {
+      const auth = requirePlayer(ack);
+      if (!auth) return;
+      const parsed = LobbySelectColorPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return failAck(ack, 'INVALID_PAYLOAD', parsed.error.issues[0]?.message ?? 'Invalid color');
+      }
+      replyAck(
+        ack,
+        await roomManager.selectColor(auth.code, auth.playerId, parsed.data.colorHex),
+      );
     });
 
     socket.on('lobby:toggle_ready', async (rawPayload: unknown, ack?: unknown) => {

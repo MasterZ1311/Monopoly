@@ -288,6 +288,7 @@ export type MegaEngineEvent =
   | { type: 'MEGA_STOCK_DIVIDEND'; playerId: PlayerId; colorGroup: MegaColorGroup; amount: number }
   | { type: 'MEGA_ACTION_CARD_DRAWN'; playerId: PlayerId; card: MegaActionCardInstance }
   | { type: 'MEGA_ACTION_CARD_PLAYED'; playerId: PlayerId; cardId: MegaActionCardId }
+  | { type: 'CARD_DRAWN'; playerId: PlayerId; card: CardDefinition }
   | { type: 'MEGA_MARKET_EVENT'; event: MegaMarketEventDef; roundNumber: number }
   | { type: 'MEGA_VAULT_WON'; playerId: PlayerId; amount: number }
   | { type: 'MEGA_LAP_BONUS'; playerId: PlayerId; ring: RingId; amount: number }

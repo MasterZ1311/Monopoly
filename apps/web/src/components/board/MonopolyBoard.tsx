@@ -173,7 +173,10 @@ export function MonopolyBoard({
   }, [room.players]);
 
   const classic2DBoard = (
-    <div className="relative aspect-square w-full max-w-[min(100%,calc(100dvh-84px))] mx-auto rounded-2xl border-4 border-slate-800 bg-slate-800 shadow-2xl overflow-hidden select-none">
+    <div
+      className="relative aspect-square w-full max-w-[min(100%,calc(100dvh-76px))] mx-auto rounded-2xl border-4 border-slate-800 bg-slate-900 shadow-[0_24px_60px_rgba(2,6,23,0.75)] overflow-hidden select-none ring-1 ring-white/10"
+      style={{ borderColor: 'var(--board-frame)' }}
+    >
       <div
         className="grid h-full w-full"
         style={{
@@ -205,8 +208,12 @@ export function MonopolyBoard({
         })}
 
         <div
-          className="flex flex-col items-center justify-center bg-[#CFE2CA] p-2 sm:p-4 overflow-hidden"
-          style={{ gridColumn: '2 / 11', gridRow: '2 / 11' }}
+          className="relative flex flex-col items-center justify-center p-2 sm:p-4 overflow-hidden"
+          style={{
+            gridColumn: '2 / 11',
+            gridRow: '2 / 11',
+            background: 'radial-gradient(circle at center, var(--board-felt) 0%, #BED6BA 100%)',
+          }}
         >
           <CenterHub room={room} youPlayerId={youPlayerId} onIntent={onIntent} />
         </div>
@@ -216,12 +223,12 @@ export function MonopolyBoard({
 
   if (viewMode === '2D') {
     return (
-      <div className="relative flex h-full w-full flex-col items-center justify-center">
-        <div className="absolute right-2 top-2 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1 shadow-lg backdrop-blur-xs">
+      <div className="relative flex h-full w-full flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-950/70 p-2 shadow-2xl">
+        <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/95 p-1 shadow-lg backdrop-blur-xs">
           <button
             type="button"
             onClick={() => setViewMode('3D')}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+            className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400"
           >
             <Box className="h-3.5 w-3.5" />
             3D View

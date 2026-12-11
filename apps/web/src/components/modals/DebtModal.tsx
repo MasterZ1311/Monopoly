@@ -8,6 +8,7 @@ interface DebtModalProps {
   debt: DebtContext;
   players: Player[];
   youPlayerId: string | null;
+  currencySymbol?: string;
   onPayDebt: () => Promise<boolean>;
   onDeclareBankruptcy: () => Promise<boolean>;
   onOpenProperties: () => void;
@@ -18,6 +19,7 @@ export function DebtModal({
   debt,
   players,
   youPlayerId,
+  currencySymbol = '$',
   onPayDebt,
   onDeclareBankruptcy,
   onOpenProperties,
@@ -59,15 +61,15 @@ export function DebtModal({
           <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-900 p-2.5 text-center text-xs">
             <div>
               <div className="text-[10px] text-slate-400">Owed</div>
-              <div className="font-bold text-rose-400">{formatMoney(debt.amountOwed)}</div>
+              <div className="font-bold text-rose-400">{formatMoney(debt.amountOwed, currencySymbol)}</div>
             </div>
             <div>
               <div className="text-[10px] text-slate-400">Your Cash</div>
-              <div className="font-bold text-emerald-400">{formatMoney(debtor.cash)}</div>
+              <div className="font-bold text-emerald-400">{formatMoney(debtor.cash, currencySymbol)}</div>
             </div>
             <div>
               <div className="text-[10px] text-slate-400">Shortfall</div>
-              <div className="font-bold text-amber-300">{formatMoney(shortfall)}</div>
+              <div className="font-bold text-amber-300">{formatMoney(shortfall, currencySymbol)}</div>
             </div>
           </div>
 

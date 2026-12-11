@@ -4,7 +4,7 @@ import type { GameMode, MegaVariant, PlayerId, RoomCode, RoomStatus, SpaceIndex,
 export interface RoomSettings {
   mode: GameMode; // 'CLASSIC' | 'MEGA', default 'CLASSIC'
   megaVariant: MegaVariant; // 'POLYGON_81' | 'ULTIMATE_120', default 'POLYGON_81'
-  maxPlayers: number; // 2..8 (Classic) or 2..12 (Mega), default 6
+  maxPlayers: number; // 2..12 (Classic) or 2..16 (Mega), default 6
   isPrivate: boolean; // default true
   startingCash: number; // default 1500
   auctionsEnabled: boolean; // default true
@@ -51,7 +51,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
 
 export interface Player {
   id: PlayerId;
-  seatIndex: number; // 0..7
+  seatIndex: number; // 0..15
   name: string;
   token: TokenId;
   colorHex: string;

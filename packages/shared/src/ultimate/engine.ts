@@ -749,7 +749,7 @@ function resolveUltimateSpace(
         spaceIndex === ULTIMATE_MIDDLE_START + 38 ? settings.luxuryTaxAmount : space.amount;
       if (chargeUltimatePlayer(game, player, 'BANK', taxAmount, space.name, settings, events)) {
         events.push({ type: 'TAX_PAID', playerId: player.id, spaceIndex, amount: taxAmount });
-        appendUltimateLog(game, now, 'SYSTEM', `${player.name} paid $${taxAmount} for ${space.name}`, player.id);
+        appendUltimateLog(game, now, 'SYSTEM', `${player.name} paid ₹${taxAmount} for ${space.name}`, player.id);
         game.phase = 'TURN_END_READY';
       }
       return;
@@ -763,15 +763,17 @@ function resolveUltimateSpace(
         game.phase = 'TURN_END_READY';
         return;
       }
-      const card = CARD_BY_ID[cardId];
-      if (!card) {
+      const rawCard = CARD_BY_ID[cardId];
+      if (!rawCard) {
         game.phase = 'TURN_END_READY';
         return;
       }
+      const card = { ...rawCard, text: rawCard.text.replace(/\$/g, '₹') };
       if (card.effect.kind !== 'GET_OUT_OF_JAIL_FREE') {
         deck.push(cardId);
       }
       game.lastDrawnCard = card;
+      events.push({ type: 'CARD_DRAWN', playerId: player.id, card });
 
       if (card.effect.kind === 'GET_OUT_OF_JAIL_FREE') {
         if (isChance) player.getOutOfJailChance = true;
@@ -884,7 +886,7 @@ function resolveUltimateSpace(
             spaceIndex: deedIndex,
             amount: rent,
           });
-          appendUltimateLog(game, now, 'RENT', `${player.name} paid $${rent} rent to ${owner.name} on ${space.name}`, player.id);
+          appendUltimateLog(game, now, 'RENT', `${player.name} paid ₹${rent} rent to ${owner.name} on ${space.name}`, player.id);
           game.phase = 'TURN_END_READY';
         }
       } else {
@@ -1102,7 +1104,7 @@ export function applyUltimateAction(
         player.inJail = false;
         player.jailTurns = 0;
         player.moveDirection = 1;
-        if (!chargeUltimatePlayer(game, player, 'BANK', ULTIMATE_JAIL_BAIL, 'Forced Jail bail ($50)', settings, events)) {
+        if (!chargeUltimatePlayer(game, player, 'BANK', ULTIMATE_JAIL_BAIL, 'Forced Jail bail (₹50)', settings, events)) {
           events.push({
             type: 'ULTIMATE_DICE_ROLLED',
             playerId,
@@ -1450,7 +1452,7 @@ export function applyUltimateAction(
       prop.ownerId = playerId;
       game.phase = 'TURN_END_READY';
       events.push({ type: 'PROPERTY_BOUGHT', playerId, spaceIndex: deedIndex, price: space.price });
-      appendUltimateLog(game, now, 'BUY', `${player.name} bought ${space.name} for $${space.price}`, playerId);
+      appendUltimateLog(game, now, 'BUY', `${player.name} bought ${space.name} for ₹${space.price}`, playerId);
       checkUltimateWinConditions(game, players, events);
       return { ok: true, game, players, events };
     }
@@ -1675,7 +1677,7 @@ export function applyUltimateAction(
       if (!prop || prop.ownerId !== playerId) return fail('RULE_VIOLATION', 'Not your Railroad');
       if (prop.hasDepot) return fail('RULE_VIOLATION', 'Railroad already has a Depot');
       if (player.cash < ULTIMATE_DEPOT_COST) {
-        return fail('INSUFFICIENT_FUNDS', `Need $${ULTIMATE_DEPOT_COST} to build a Depot`);
+        return fail('INSUFFICIENT_FUNDS', `Need ₹${ULTIMATE_DEPOT_COST} to build a Depot`);
       }
       if (!settings.unlimitedBuildings && game.bankDepots < 1) {
         return fail('RULE_VIOLATION', 'No Transit Depots remaining');
@@ -1897,7 +1899,7 @@ export function applyUltimateAction(
       const player = getUltimatePlayer(players, playerId)!;
       if (!player.inJail) return fail('RULE_VIOLATION', 'Not in Jail');
       if (player.cash < ULTIMATE_JAIL_BAIL) {
-        return fail('INSUFFICIENT_FUNDS', 'Need $50 for Jail bail');
+        return fail('INSUFFICIENT_FUNDS', 'Need ₹50 for Jail bail');
       }
       player.cash -= ULTIMATE_JAIL_BAIL;
       if (settings.freeParkingPot) {

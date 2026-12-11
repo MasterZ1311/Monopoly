@@ -110,12 +110,13 @@ export function getTokenWorldPosition(
     return [t.x, t.z];
   }
 
-  const cols = totalAtSpace <= 2 ? 2 : 2;
+  const cols = totalAtSpace <= 4 ? 2 : totalAtSpace <= 9 ? 3 : 4;
   const rows = Math.ceil(totalAtSpace / cols);
   const col = slotIndex % cols;
   const row = Math.floor(slotIndex / cols);
-  const spreadX = t.side === 'LEFT' || t.side === 'RIGHT' ? 0.38 : 0.32;
-  const spreadZ = t.side === 'LEFT' || t.side === 'RIGHT' ? 0.32 : 0.38;
+  const scaleGap = totalAtSpace > 6 ? 0.78 : 1;
+  const spreadX = (t.side === 'LEFT' || t.side === 'RIGHT' ? 0.36 : 0.3) * scaleGap;
+  const spreadZ = (t.side === 'LEFT' || t.side === 'RIGHT' ? 0.3 : 0.36) * scaleGap;
 
   const ox = (col - (cols - 1) / 2) * spreadX;
   const oz = (row - (rows - 1) / 2) * spreadZ;
