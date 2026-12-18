@@ -6,7 +6,7 @@ import type { Player, TokenId } from '@monopoly/shared';
 import { BOARD_TOP_Y } from './boardGeometry';
 import { GlbModel } from './GlbModel';
 
-export const TOKEN_GLB_URLS: Partial<Record<TokenId, string>> = {
+export const TOKEN_GLB_URLS: Record<TokenId, string> = {
   TOP_HAT: '/assets/models/token-top-hat.glb',
   RACECAR: '/assets/models/token-racecar.glb',
   BATTLESHIP: '/assets/models/token-battleship.glb',
@@ -19,6 +19,10 @@ export const TOKEN_GLB_URLS: Partial<Record<TokenId, string>> = {
   DIAMOND: '/assets/models/token-diamond.glb',
   CROWN: '/assets/models/token-crown.glb',
   TRAIN_ENGINE: '/assets/models/token-locomotive.glb',
+  ANCHOR: '/assets/models/token-anchor.glb',
+  PLANE: '/assets/models/token-plane.glb',
+  TROPHY: '/assets/models/token-trophy.glb',
+  KEY: '/assets/models/token-key.glb',
 };
 
 interface Token3DProps {

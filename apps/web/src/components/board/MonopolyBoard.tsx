@@ -9,6 +9,7 @@ import { CLASSIC_FOLLOW_BOUNDS } from './three/followCamera';
 import { computeHopDurationSec, computeHopStepMs } from './three/hopTiming';
 import { FollowDistanceControl } from './FollowDistanceControl';
 import type { DiceRollEvent } from '../../store/roomStore';
+import { useThemeStore } from '../../utils/theme';
 import { sfx } from '../../utils/sfx';
 
 interface MonopolyBoardProps {
@@ -46,6 +47,8 @@ export function MonopolyBoard({
   onIntent,
 }: MonopolyBoardProps) {
   const game = room.game;
+  const colorMode = useThemeStore((s) => s.colorMode);
+  const isLight = colorMode === 'light';
   const [displayPositions, setDisplayPositions] = useState<Record<string, number>>({});
   const [hopDurations, setHopDurations] = useState<Record<string, number>>({});
   const [pulseSpaceIndex, setPulseSpaceIndex] = useState<SpaceIndex | null>(null);
@@ -174,8 +177,11 @@ export function MonopolyBoard({
 
   const classic2DBoard = (
     <div
-      className="relative aspect-square w-full max-w-[min(100%,calc(100dvh-76px))] mx-auto rounded-2xl border-4 border-slate-800 bg-slate-900 shadow-[0_24px_60px_rgba(2,6,23,0.75)] overflow-hidden select-none ring-1 ring-white/10"
-      style={{ borderColor: 'var(--board-frame)' }}
+      className={`relative aspect-square w-full max-w-[min(100%,calc(100dvh-76px))] mx-auto rounded-2xl border-4 overflow-hidden select-none shadow-[0_24px_60px_rgba(2,6,23,0.75)] ${
+        isLight
+          ? 'border-slate-300 bg-slate-200 ring-1 ring-slate-900/10'
+          : 'border-[#2B3150] bg-[#141729] ring-1 ring-indigo-300/10'
+      }`}
     >
       <div
         className="grid h-full w-full"
@@ -200,22 +206,95 @@ export function MonopolyBoard({
               propState={propState}
               owner={owner}
               playersHere={playersHere}
+              currentPlayerId={game?.currentPlayerId ?? null}
               freeParkingPot={game?.freeParkingPot ?? 0}
               isSelected={selectedSpaceIndex === space.index}
+              isLight={isLight}
               onSelect={onSelectSpace}
+              onHover={setHoveredSpaceIndex}
             />
           );
         })}
 
+        {/* Richup.io Signature Center Court */}
         <div
           className="relative flex flex-col items-center justify-center p-2 sm:p-4 overflow-hidden"
           style={{
             gridColumn: '2 / 11',
             gridRow: '2 / 11',
-            background: 'radial-gradient(circle at center, var(--board-felt) 0%, #BED6BA 100%)',
+            background: isLight
+              ? 'radial-gradient(circle at center, #F8FAFC 0%, #E2E8F0 100%)'
+              : 'radial-gradient(circle at center, #222742 0%, #15182B 100%)',
           }}
         >
-          <CenterHub room={room} youPlayerId={youPlayerId} onIntent={onIntent} />
+          {/* Subtle Architectural Gridlines & Monogram Watermark */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.06]"
+          >
+            <span className="-rotate-12 text-3xl sm:text-5xl font-black tracking-[0.22em] text-white">
+              MONOPOLY
+            </span>
+          </div>
+
+          {/* Diagonal Richup Chance Card Stack (Top-Left) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden sm:flex absolute left-4 top-4 h-16 w-12 -rotate-45 flex-col items-center justify-center rounded-lg border-2 border-dashed border-amber-400/50 bg-amber-500/10 shadow-md"
+          >
+            <span className="text-base font-black text-amber-400 leading-none">?</span>
+            <span className="text-[7px] font-bold uppercase tracking-wider text-amber-300">
+              Chance
+            </span>
+          </div>
+
+          {/* Diagonal Richup Community Chest Stack (Bottom-Right) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden sm:flex absolute right-4 bottom-4 h-16 w-12 -rotate-45 flex-col items-center justify-center rounded-lg border-2 border-dashed border-sky-400/50 bg-sky-500/10 shadow-md"
+          >
+            <span className="text-xs font-black text-sky-400 leading-none">CC</span>
+            <span className="text-[7px] font-bold uppercase tracking-wider text-sky-300">
+              Chest
+            </span>
+          </div>
+
+          {/* Top-Right 3D Mode Switch tucked cleanly inside center court */}
+          {viewMode === '2D' && (
+            <button
+              type="button"
+              onClick={() => setViewMode('3D')}
+              className="btn-tactile absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1 rounded-lg border border-indigo-400/30 bg-slate-900/90 px-2.5 py-1 text-[11px] font-bold text-slate-100 shadow hover:bg-slate-800"
+            >
+              <Box className="h-3.5 w-3.5 text-emerald-400" />
+              3D View
+            </button>
+          )}
+
+          {/* Hovered Space Quick Preview inside Center Court */}
+          {viewMode === '2D' && hoveredSpaceIndex !== null && (
+            <div className="pointer-events-none absolute left-2.5 bottom-2.5 z-30 hidden md:block">
+              <SpaceHoverCard
+                mode="CLASSIC"
+                spaceIndex={hoveredSpaceIndex}
+                propState={game?.properties[hoveredSpaceIndex]}
+                owner={
+                  game?.properties[hoveredSpaceIndex]?.ownerId
+                    ? room.players.find((p) => p.id === game.properties[hoveredSpaceIndex]?.ownerId)
+                    : undefined
+                }
+                freeParkingPot={game?.freeParkingPot ?? 0}
+              />
+            </div>
+          )}
+
+          <CenterHub
+            room={room}
+            youPlayerId={youPlayerId}
+            onIntent={onIntent}
+            variant="center-2d"
+            isLight={isLight}
+          />
         </div>
       </div>
     </div>
@@ -223,17 +302,7 @@ export function MonopolyBoard({
 
   if (viewMode === '2D') {
     return (
-      <div className="relative flex h-full w-full flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-950/70 p-2 shadow-2xl">
-        <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/95 p-1 shadow-lg backdrop-blur-xs">
-          <button
-            type="button"
-            onClick={() => setViewMode('3D')}
-            className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400"
-          >
-            <Box className="h-3.5 w-3.5" />
-            3D View
-          </button>
-        </div>
+      <div className="relative flex h-full w-full flex-col items-center justify-center rounded-2xl border border-slate-800/80 bg-[#0F1221] p-1.5 sm:p-2 shadow-2xl">
         {classic2DBoard}
       </div>
     );

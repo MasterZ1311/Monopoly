@@ -6,7 +6,6 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import {
   MEGA_BOARD_SPACES,
-  TRANSIT_BRIDGE_PAIRS,
   ULTIMATE_BOARD_SPACES,
   getCanonicalDeedIndex,
   getUltimateTrackForIndex,
@@ -17,9 +16,7 @@ import {
 } from '@monopoly/shared';
 import {
   MEGA_INNER_RADIUS,
-  MEGA_INNER_Y,
   MEGA_OUTER_RADIUS,
-  MEGA_OUTER_Y,
   getMegaSpaceTransform,
   getMegaTokenWorldPosition,
 } from './megaBoardGeometry';
@@ -30,7 +27,6 @@ import {
   ULTIMATE_MIDDLE_Y,
   ULTIMATE_OUTER_RADIUS,
   ULTIMATE_OUTER_Y,
-  ULTIMATE_TRANSIT_SEGMENTS,
   getUltimateBoardTrackLabel,
   getUltimateSpaceTransform,
   getUltimateTokenWorldPosition,
@@ -64,6 +60,12 @@ import { computeHopDurationSec, computeHopStepMs } from '../three/hopTiming';
 import { FollowDistanceControl } from '../FollowDistanceControl';
 import { SpaceHoverCard } from '../SpaceHoverCard';
 import { Mega2DBoard } from './Mega2DBoard';
+import {
+  MegaArchitecturalTrim,
+  MegaCenterArenaDecor,
+  MegaLandmarks3D,
+  MegaTransitViaducts3D,
+} from './MegaDecor3D';
 
 export type MegaCameraPreset = 'ISOMETRIC' | 'TOP_DOWN' | 'PENTAGON' | 'FOLLOW';
 
@@ -393,7 +395,7 @@ function MegaTileMesh({
 
   return (
     <group
-      position={[transform.x, transform.y, transform.z]}
+      position={[transform.x, transform.y + (hovered || isSelected ? 0.03 : 0), transform.z]}
       rotation={[0, transform.rotY, 0]}
       onClick={(e) => {
         e.stopPropagation();
@@ -412,9 +414,11 @@ function MegaTileMesh({
       }}
     >
       <mesh receiveShadow castShadow>
-        <boxGeometry args={[transform.width, 0.08, transform.depth]} />
+        <boxGeometry args={[transform.width, 0.085, transform.depth]} />
         <meshStandardMaterial
           map={texture}
+          roughness={0.62}
+          metalness={0.04}
           emissive={
             isTargetHighlight ? '#10B981' : isSelected ? '#F59E0B' : hovered ? '#38BDF8' : '#000000'
           }
@@ -552,20 +556,37 @@ function getMegaDieFaceTexture(face: MegaDieFace, isUltimate: boolean): THREE.Ca
 
   if (face === 'MR_MONOPOLY') {
     ctx.fillStyle = '#FDE68A';
-    ctx.font = '900 76px system-ui, sans-serif';
-    ctx.fillText('🎩', 128, 104);
+    // Crisp vector Top Hat icon
+    ctx.fillRect(88, 60, 80, 54);
+    ctx.fillRect(66, 114, 124, 14);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(88, 98, 80, 12);
+    ctx.fillStyle = '#FDE68A';
     ctx.font = '900 32px system-ui, sans-serif';
     ctx.fillText('MR. M', 128, 184);
   } else if (face === 'BUS_TICKET') {
     ctx.fillStyle = '#38BDF8';
-    ctx.font = '900 76px system-ui, sans-serif';
-    ctx.fillText('🚌', 128, 104);
+    // Crisp vector Express Bus icon
+    ctx.fillRect(66, 62, 124, 64);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(78, 74, 42, 24);
+    ctx.fillRect(136, 74, 42, 24);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(92, 130, 11, 0, Math.PI * 2);
+    ctx.arc(164, 130, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
     ctx.font = '900 32px system-ui, sans-serif';
     ctx.fillText('BUS', 128, 184);
   } else if (face === 'RING_SWITCH') {
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(128, 116, 44, Math.PI, 0);
+    ctx.stroke();
     ctx.fillStyle = '#34D399';
-    ctx.font = '900 74px system-ui, sans-serif';
-    ctx.fillText(isUltimate ? '🚂' : '🌉', 128, 104);
+    ctx.fillRect(64, 116, 128, 12);
     ctx.font = '900 30px system-ui, sans-serif';
     ctx.fillText(isUltimate ? 'TRACK' : 'RING', 128, 184);
   } else {
@@ -712,78 +733,6 @@ function MegaActionDie3D({
     >
       <boxGeometry args={[MEGA_DIE_SIZE, MEGA_DIE_SIZE, MEGA_DIE_SIZE]} />
     </mesh>
-  );
-}
-
-function TransitBridges3D({
-  highlighted,
-  isUltimate,
-}: {
-  highlighted: boolean;
-  isUltimate: boolean;
-}) {
-  if (isUltimate) {
-    return (
-      <group>
-        {ULTIMATE_TRANSIT_SEGMENTS.map((seg) => {
-          const [ax, ay, az] = seg.from;
-          const [bx, by, bz] = seg.to;
-          const mx = (ax + bx) / 2;
-          const my = (ay + by) / 2;
-          const mz = (az + bz) / 2;
-          const len = Math.hypot(bx - ax, bz - az);
-          const angle = Math.atan2(bz - az, bx - ax);
-          return (
-            <mesh
-              key={`${seg.fromIndex}-${seg.toIndex}`}
-              position={[mx, my, mz]}
-              rotation={[0, -angle, 0]}
-              receiveShadow
-            >
-              <boxGeometry args={[len, 0.05, 0.34]} />
-              <meshStandardMaterial
-                color={highlighted ? '#38BDF8' : '#64748B'}
-                emissive={highlighted ? '#0EA5E9' : '#1E293B'}
-                emissiveIntensity={highlighted ? 0.7 : 0.12}
-                metalness={0.5}
-                roughness={0.3}
-              />
-            </mesh>
-          );
-        })}
-      </group>
-    );
-  }
-
-  return (
-    <group>
-      {TRANSIT_BRIDGE_PAIRS.map(({ outer, inner }) => {
-        const a = getMegaSpaceTransform(outer);
-        const b = getMegaSpaceTransform(inner);
-        const mx = (a.x + b.x) / 2;
-        const mz = (a.z + b.z) / 2;
-        const len = Math.hypot(b.x - a.x, b.z - a.z);
-        const angle = Math.atan2(b.z - a.z, b.x - a.x);
-
-        return (
-          <mesh
-            key={`${outer}-${inner}`}
-            position={[mx, (MEGA_OUTER_Y + MEGA_INNER_Y) / 2, mz]}
-            rotation={[0, -angle, 0]}
-            receiveShadow
-          >
-            <boxGeometry args={[len, 0.08, 0.42]} />
-            <meshStandardMaterial
-              color={highlighted ? '#38BDF8' : '#475569'}
-              emissive={highlighted ? '#0EA5E9' : '#1E293B'}
-              emissiveIntensity={highlighted ? 0.75 : 0.15}
-              metalness={0.5}
-              roughness={0.3}
-            />
-          </mesh>
-        );
-      })}
-    </group>
   );
 }
 
@@ -1349,29 +1298,12 @@ export function MegaBoard3DScene({
         />
 
         <MegaTabletopSurfaces theme={theme} isUltimate={isUltimate} />
-
-        {!isUltimate && (
-          <GlbModel
-            url="/assets/models/mega-vault.glb"
-            position={[0, 0.31, -0.85]}
-            scale={2.15}
-            fallback={
-              <group position={[0, 0.31, -0.85]}>
-                <mesh castShadow={!isEco} receiveShadow>
-                  <cylinderGeometry args={[0.75, 0.85, 0.72, 16]} />
-                  <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
-                </mesh>
-                <mesh position={[0, 0.38, 0]} castShadow={!isEco}>
-                  <torusGeometry args={[0.52, 0.08, 12, 24]} />
-                  <meshStandardMaterial color="#F59E0B" metalness={0.8} roughness={0.25} />
-                </mesh>
-              </group>
-            }
-          />
-        )}
+        <MegaArchitecturalTrim isUltimate={isUltimate} theme={theme} />
+        <MegaCenterArenaDecor isUltimate={isUltimate} />
+        <MegaLandmarks3D isUltimate={isUltimate} />
 
         <Html
-          position={[0, isUltimate ? 0.55 : 1.72, isUltimate ? -1.45 : -0.85]}
+          position={[0, isUltimate ? 1.85 : 1.92, isUltimate ? -2.5 : -0.85]}
           center
           distanceFactor={16}
         >
@@ -1383,7 +1315,7 @@ export function MegaBoard3DScene({
           </div>
         </Html>
 
-        <TransitBridges3D highlighted={highlightBridges} isUltimate={isUltimate} />
+        <MegaTransitViaducts3D highlighted={highlightBridges} isUltimate={isUltimate} />
 
         {tiles.map(({ visual, transform }) => {
           const deedIdx = isUltimate ? getCanonicalDeedIndex(visual.index) : visual.index;

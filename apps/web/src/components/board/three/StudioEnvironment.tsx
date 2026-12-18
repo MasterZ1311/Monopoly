@@ -146,11 +146,11 @@ export function CinematicLightingRig({ variant }: { variant: 'classic' | 'mega' 
 
       {/* Warm golden-hour diagonal key casting crisp grounded shadows */}
       <StudioKeyLight
-        position={isMega ? [13, 18, 9] : [9, 13, 7]}
-        intensity={isMega ? 2.3 : 2.15}
+        position={isMega ? [15, 22, 11] : [9, 13, 7]}
+        intensity={isMega ? 2.35 : 2.15}
         color="#FFF0D6"
-        frustumHalfSize={isMega ? 14 : 8}
-        far={isMega ? 48 : 35}
+        frustumHalfSize={isMega ? 18.5 : 8}
+        far={isMega ? 58 : 35}
       />
 
       {/* Overhead theatrical tabletop lamp spotlight pool */}
