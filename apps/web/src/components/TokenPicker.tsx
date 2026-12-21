@@ -67,8 +67,8 @@ function TokenGridItem3D({
   const cellH = viewport.height / rows;
 
   const baseX = (col - (cols - 1) / 2) * cellW;
-  const baseY = ((rows - 1) / 2 - row) * cellH + cellH * 0.08;
-  const fitScale = Math.min(cellW, cellH) * 1.12;
+  const baseY = ((rows - 1) / 2 - row) * cellH - cellH * 0.08;
+  const fitScale = Math.min(cellW, cellH) * 0.9;
 
   useFrame((state, delta) => {
     const hoverGrp = hoverGroupRef.current;
@@ -76,16 +76,15 @@ function TokenGridItem3D({
     if (!hoverGrp || !spinGrp) return;
 
     const dt = Math.min(delta, 0.05);
-    const active = isHovered || isSelected;
     const bob = isHovered
-      ? Math.sin(state.clock.elapsedTime * 4.5) * 0.045
+      ? Math.sin(state.clock.elapsedTime * 4.5) * cellH * 0.014
       : isSelected
-        ? Math.sin(state.clock.elapsedTime * 2.8) * 0.028
+        ? Math.sin(state.clock.elapsedTime * 2.8) * cellH * 0.01
         : 0;
-    const targetLift = (isHovered ? 0.14 : isSelected ? 0.09 : 0) + bob;
+    const targetLift = (isHovered ? cellH * 0.038 : isSelected ? cellH * 0.024 : 0) + bob;
     hoverGrp.position.y = THREE.MathUtils.lerp(hoverGrp.position.y, targetLift, Math.min(1, dt * 12));
 
-    const targetScale = fitScale * (isHovered ? 1.24 : isSelected ? 1.16 : isTaken ? 0.8 : 0.94);
+    const targetScale = fitScale * (isHovered ? 1.12 : isSelected ? 1.05 : isTaken ? 0.8 : 0.94);
     const curScale = hoverGrp.scale.x || fitScale;
     const nextScale = THREE.MathUtils.lerp(curScale, targetScale, Math.min(1, dt * 12));
     hoverGrp.scale.setScalar(nextScale);
@@ -98,8 +97,8 @@ function TokenGridItem3D({
 
   return (
     <group position={[baseX, baseY, 0]}>
-      <group ref={hoverGroupRef} scale={fitScale}>
-        <group rotation={[0.42, 0, 0]}>
+      <group ref={hoverGroupRef} scale={fitScale * 0.94}>
+        <group rotation={[0.38, 0, 0]}>
           <group ref={spinGroupRef}>
             {/* Coin pedestal base */}
             <mesh position={[0, 0.03, 0]}>
@@ -118,7 +117,7 @@ function TokenGridItem3D({
                 metalness={0.7}
               />
             </mesh>
-            <group position={[0, 0.06, 0]}>
+            <group position={[0, 0.02, 0]}>
               <TokenSculpture token={id} colorHex={displayColor} />
             </group>
           </group>

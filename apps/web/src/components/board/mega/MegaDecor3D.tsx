@@ -9,9 +9,7 @@ import { useEcoGraphics, type TabletopTheme } from '../../../utils/theme';
 import { GlbModel } from '../three/GlbModel';
 import {
   MEGA_INNER_RADIUS,
-  MEGA_INNER_Y,
   MEGA_OUTER_RADIUS,
-  MEGA_OUTER_Y,
   getMegaSpaceTransform,
 } from './megaBoardGeometry';
 import {
@@ -313,8 +311,30 @@ export function MegaLandmarks3D({ isUltimate }: { isUltimate: boolean }) {
   );
 }
 
+interface TileFootprint {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  depth: number;
+  rotY: number;
+}
+
 /**
- * Sculpted Steel & Brass Arched Viaduct Bridges replacing flat boxes on all Transit Bridges.
+ * Exact half-extent of a rotated rectangular tile projected onto unit direction (dx, dz).
+ * Used to trim transit connectors cleanly to the empty gap between tile edges so they
+ * never overlap tile text or pass through player tokens.
+ */
+function tileHalfExtentAlong(tile: TileFootprint, dirX: number, dirZ: number): number {
+  const c = Math.cos(tile.rotY);
+  const s = Math.sin(tile.rotY);
+  const projX = Math.abs(dirX * c - dirZ * s);
+  const projZ = Math.abs(dirX * s + dirZ * c);
+  return (tile.width * 0.5) * projX + (tile.depth * 0.5) * projZ;
+}
+
+/**
+ * Low-profile deck-level transit bridges spanning strictly between tile edges (never over tiles/tokens).
  */
 export function MegaTransitViaducts3D({
   highlighted,
@@ -323,65 +343,101 @@ export function MegaTransitViaducts3D({
   highlighted: boolean;
   isUltimate: boolean;
 }) {
-  const segments = isUltimate
+  const rawPairs: Array<{ key: string; a: TileFootprint; b: TileFootprint }> = isUltimate
     ? ULTIMATE_TRANSIT_SEGMENTS.map((seg) => ({
         key: `${seg.fromIndex}-${seg.toIndex}`,
-        from: seg.from,
-        to: seg.to,
+        a: getUltimateSpaceTransform(seg.fromIndex),
+        b: getUltimateSpaceTransform(seg.toIndex),
       }))
-    : TRANSIT_BRIDGE_PAIRS.map(({ outer, inner }) => {
-        const a = getMegaSpaceTransform(outer);
-        const b = getMegaSpaceTransform(inner);
-        return {
-          key: `${outer}-${inner}`,
-          from: [a.x, MEGA_OUTER_Y + 0.04, a.z] as [number, number, number],
-          to: [b.x, MEGA_INNER_Y + 0.04, b.z] as [number, number, number],
-        };
-      });
+    : TRANSIT_BRIDGE_PAIRS.map(({ outer, inner }) => ({
+        key: `${outer}-${inner}`,
+        a: getMegaSpaceTransform(outer),
+        b: getMegaSpaceTransform(inner),
+      }));
+
+  const segments = rawPairs
+    .map(({ key, a, b }) => {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const rawLen = Math.hypot(dx, dz);
+      if (rawLen < 0.01) return null;
+
+      const dirX = dx / rawLen;
+      const dirZ = dz / rawLen;
+      const clearance = 0.08;
+      const trimStart = tileHalfExtentAlong(a, dirX, dirZ) + clearance;
+      const trimEnd = tileHalfExtentAlong(b, dirX, dirZ) + clearance;
+      const gapLen = rawLen - trimStart - trimEnd;
+      if (gapLen <= 0.15) return null;
+
+      const sx = a.x + dirX * trimStart;
+      const sz = a.z + dirZ * trimStart;
+      const ex = b.x - dirX * trimEnd;
+      const ez = b.z - dirZ * trimEnd;
+
+      // Seat flush on the deck between the two tracks (below both tile top surfaces).
+      const deckY = Math.min(a.y, b.y) - (isUltimate ? 0.015 : 0.02);
+
+      return {
+        key,
+        mx: (sx + ex) / 2,
+        my: deckY,
+        mz: (sz + ez) / 2,
+        len: gapLen,
+        angle: Math.atan2(dz, dx),
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
 
   return (
     <group>
-      {segments.map((seg) => {
-        const [ax, ay, az] = seg.from;
-        const [bx, by, bz] = seg.to;
-        const mx = (ax + bx) / 2;
-        const my = Math.min(ay, by);
-        const mz = (az + bz) / 2;
-        const len = Math.hypot(bx - ax, bz - az);
-        const angle = Math.atan2(bz - az, bx - ax);
-
-        return (
-          <group key={seg.key} position={[mx, my, mz]} rotation={[0, -angle, 0]}>
-            <GlbModel
-              url="/assets/models/transit-viaduct.glb"
-              scale={[len, Math.min(1.4, len * 0.28), 1.15]}
-              fallback={
-                <mesh position={[0, 0.06, 0]} receiveShadow>
-                  <boxGeometry args={[len, 0.08, 0.38]} />
+      {segments.map((seg) => (
+        <group key={seg.key} position={[seg.mx, seg.my, seg.mz]} rotation={[0, -seg.angle, 0]}>
+          <GlbModel
+            url="/assets/models/transit-viaduct.glb"
+            scale={[seg.len, Math.min(0.45, seg.len * 0.12), 0.72]}
+            fallback={
+              <group>
+                {/* Flush recessed transit track bed */}
+                <mesh position={[0, 0.008, 0]} receiveShadow>
+                  <boxGeometry args={[seg.len, 0.02, 0.22]} />
                   <meshStandardMaterial
-                    color={highlighted ? '#38BDF8' : '#475569'}
-                    emissive={highlighted ? '#0EA5E9' : '#1E293B'}
-                    emissiveIntensity={highlighted ? 0.75 : 0.15}
-                    metalness={0.5}
-                    roughness={0.3}
+                    color={highlighted ? '#0E7490' : '#475569'}
+                    emissive={highlighted ? '#0284C7' : '#0F172A'}
+                    emissiveIntensity={highlighted ? 0.45 : 0.1}
+                    metalness={0.55}
+                    roughness={0.38}
                   />
                 </mesh>
-              }
-            />
-            {highlighted && (
-              <mesh position={[0, 0.09, 0]}>
-                <boxGeometry args={[len * 0.92, 0.025, 0.14]} />
-                <meshStandardMaterial
-                  color="#38BDF8"
-                  emissive="#0EA5E9"
-                  emissiveIntensity={1.15}
-                  roughness={0.2}
-                />
-              </mesh>
-            )}
-          </group>
-        );
-      })}
+                {/* Subtle twin edge rail lines */}
+                {[-0.085, 0.085].map((rz) => (
+                  <mesh key={rz} position={[0, 0.02, rz]}>
+                    <boxGeometry args={[seg.len * 0.96, 0.01, 0.022]} />
+                    <meshStandardMaterial
+                      color={highlighted ? '#7DD3FC' : '#94A3B8'}
+                      emissive={highlighted ? '#38BDF8' : '#000000'}
+                      emissiveIntensity={highlighted ? 0.6 : 0}
+                      metalness={0.7}
+                      roughness={0.3}
+                    />
+                  </mesh>
+                ))}
+              </group>
+            }
+          />
+          {highlighted && (
+            <mesh position={[0, 0.022, 0]}>
+              <boxGeometry args={[seg.len * 0.94, 0.01, 0.06]} />
+              <meshStandardMaterial
+                color="#38BDF8"
+                emissive="#0EA5E9"
+                emissiveIntensity={0.85}
+                roughness={0.25}
+              />
+            </mesh>
+          )}
+        </group>
+      ))}
     </group>
   );
 }
